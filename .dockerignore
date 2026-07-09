@@ -1,0 +1,13 @@
+.git
+backup/
+*.bak.*
+__pycache__/
+*.pyc
+backend/users.db
+backend/users.db-wal
+backend/users.db-shm
+backend/.env
+node_modules/
+*.log
+主页重设计示例.html
+test_*.py

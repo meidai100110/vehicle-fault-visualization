@@ -103,11 +103,11 @@
 
 ## v2.3 (2026-07-07) — 数据准确度验证 + 前端运行顺畅度 + 布局优化
 
-### 数据准确度（连真实 Doris 库验证）
+### 数据准确度（与生产数据源对比验证）
 - F1: _range() 起止倒置分支时间补全顺序修复——先交换裸入参再补时间，避免 s 携带 23:59:59 漏掉起始日整天数据
 - 真实数据验证确认 B16/B17/B18/B19 模块归一化有效（数据库混存 CAN_Aurix/CAN-Aurix 等三组双拼写）
-- 真实数据验证确认 B2 时区修复方向正确（kafka_time_string 存东八区本地时间）
-- 真实数据验证确认里程两段式 JOIN 正确（朴素 JOIN 误差 1651 倍）
+- 真实数据验证确认 B2 时区修复方向正确（时间字段存东八区本地时间）
+- 真实数据验证确认里程两段式 JOIN 正确（未预聚合的 JOIN 会导致里程重复累加）
 
 ### 前端运行顺畅度
 - auto 模式 URL 参数预填失效修复——suppliers/partVersions fetch then 回调里 setOptions 后立即 setSelected（方案 D，不碰 multiselect.js 核心）
@@ -125,10 +125,10 @@
 - F-3: query.html 第 2 列 left:48px→60px（消除 5 位数行号遮挡）
 
 ### 文档
-- F3 state 语义记录（见 STRUCTURE.md §5 / CLAUDE.md §5）
-- F2 parks DWD_CLEAN 过滤决策记录（103 个园区消失是预期，脏数据）
+- F3 state 语义记录
+- F2 parks DWD_CLEAN 过滤决策记录（部分园区因脏数据被过滤，属预期行为）
 
-涉及文件：queries.py / query.html / index.html / login.html / style.css / charts.js / multiselect.js / STRUCTURE.md / CLAUDE.md / CHANGELOG.md
+涉及文件：queries.py / query.html / index.html / login.html / style.css / charts.js / multiselect.js / CHANGELOG.md
 
 ### 已知遗留（未修，记入待办）
 - F-03/N1: 热力图路径 charts.js:292,351,352 仍用 toISOString()（与 B2 同源时区 bug，但 B2 已修 fmtDate 主路径，热力图路径未覆盖）
@@ -146,4 +146,4 @@
 
 auth 事务化/模块归一化/时区/CSV 导出兜底等 + 文档对齐
 
-涉及文件：auth.py / auth_routes.py / main.py / queries.py / stats.py / api.js / charts.js / query.html / index.html / STRUCTURE.md / CLAUDE.md / CHANGELOG.md
+涉及文件：auth.py / auth_routes.py / main.py / queries.py / stats.py / api.js / charts.js / query.html / index.html / CHANGELOG.md

@@ -1,0 +1,68 @@
+# ============================================================
+# 车辆故障数据可视化 (fault_view)
+# 目标环境: Ubuntu 24.04 云主机
+#
+# 启动:    docker compose up -d --build
+# 查看日志: docker compose logs -f
+# 停止:    docker compose down
+# 重启:    docker compose restart
+#
+# 首次部署前的准备:
+#   1. 确保宿主机 ~/.config/.env 中已有 FAULT_VIEW_* 配置（已迁移完成）
+#   2. mkdir -p ~/fault_view_data && cp deploy/users.db.empty ~/fault_view_data/users.db 2>/dev/null || true
+# ============================================================
+
+services:
+  fault_view:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: fault_view:latest
+    container_name: fault_view
+    restart: unless-stopped
+
+    ports:
+      # 对外暴露 8888；可改为 "127.0.0.1:8888:8888" 限制只在本机访问
+      - "8888:8888"
+
+    volumes:
+      # 1) 配置文件：宿主机 ~/.config/.env 只读挂载到容器内
+      #    config.py 通过 FAULT_VIEW_ENV_FILE 环境变量定位
+      - ${HOME}/.config/.env:/run/secrets/fault_view.env:ro
+
+      # 2) 用户数据库持久化：宿主机 ~/fault_view_data/ 与容器 /app/backend/ 共享 users.db
+      #    使用绑定挂载到具体文件，避免覆盖整个 backend 目录
+      - ${HOME}/fault_view_data/users.db:/app/backend/users.db
+
+    environment:
+      # 与 Dockerfile 中保持一致；显式声明便于运维查看
+      FAULT_VIEW_ENV_FILE: /run/secrets/fault_view.env
+      TZ: Asia/Shanghai
+      PYTHONUNBUFFERED: "1"
+
+    # 限制资源使用（按需调整）
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1G
+        reservations:
+          memory: 256M
+
+    # 日志轮转，避免占满磁盘
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8888/', timeout=3).status==200 else 1)"
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3

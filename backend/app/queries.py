@@ -1,9 +1,7 @@
 """
-数据源：dwd.dwd_vehicle_breakdown_di（主表，8.95亿行）
-关联：dim.dim_vehicle_da（车辆属性）、dws.dws_vehicle_operation_wide_da（里程）、
-      ods.ods_vehicle_network_vehicle_app_version_dm（版本）
-时间字段：kafka_time_string（varchar，格式 2026-06-18 18:31:11）
-只统计 state=1（故障发生）的记录。
+数据源：Doris 主表（车辆故障明细，dwd 层）
+关联：dim（车辆属性）、dws（里程日聚合）、ods（版本快照）
+时间字段为字符串格式 'YYYY-MM-DD HH:MM:SS'，只统计 state=1（故障发生）的记录。
 """
 import re
 from sqlalchemy import text

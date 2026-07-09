@@ -25,7 +25,7 @@ def check_tcp():
         return True
     else:
         print(f"    ❌ 端口不通 (error code {r})")
-        print("    建议: 确认是否在公司内网，或配置 VPN/SSH 隧道")
+        print("    建议: 确认是否在内网环境，或配置 VPN/SSH 隧道")
         return False
 
 def check_db():

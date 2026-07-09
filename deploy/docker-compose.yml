@@ -1,0 +1,54 @@
+# ============================================================
+# fault_view 云主机运行配置
+# 使用方式（在云主机上）：
+#   docker compose up -d
+#
+# 注意：本文件假设镜像已通过 `docker load -i fault_view.tar.gz` 加载完成
+#       且 ~/.config/.env 已填好 FAULT_VIEW_* 配置
+# ============================================================
+
+services:
+  fault_view:
+    image: fault_view:latest
+    container_name: fault_view
+    restart: unless-stopped
+
+    ports:
+      - "8888:8888"
+
+    volumes:
+      # 配置文件：宿主机 ~/.config/.env → 容器内只读
+      - ${HOME}/.config/.env:/run/secrets/fault_view.env:ro
+
+      # 用户数据库持久化
+      - ${HOME}/fault_view_data/users.db:/app/backend/users.db
+
+    environment:
+      FAULT_VIEW_ENV_FILE: /run/secrets/fault_view.env
+      TZ: Asia/Shanghai
+      PYTHONUNBUFFERED: "1"
+
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1G
+        reservations:
+          memory: 256M
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8888/', timeout=3).status==200 else 1)"
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3

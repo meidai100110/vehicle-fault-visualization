@@ -57,7 +57,7 @@
    ```powershell
    copy .env.example .env
    ```
-   编辑 `.env`，填入真实的 Doris 连接信息（`DB_HOST` / `DB_USER` / `DB_PASSWORD` / `DB_NAME` 等）。
+   编辑 `.env`，填入真实的 Doris 连接信息（所有键需带 `FAULT_VIEW_` 前缀，如 `FAULT_VIEW_DB_HOST` / `FAULT_VIEW_DB_USER` / `FAULT_VIEW_DB_PASSWORD` / `FAULT_VIEW_DB_NAME` 等）。
 
 3. **启动服务**
    - 命令行：
@@ -78,17 +78,28 @@
 
 ### MOCK 模式（无数据库调试）
 
-在 `.env` 里设置 `USE_MOCK=true`，后端会用内置样例数据响应请求，便于在没有 Doris 环境的情况下调试前端。生产环境务必设为 `false`。
+在 `.env` 里设置 `FAULT_VIEW_USE_MOCK=true`，后端会用内置样例数据响应请求，便于在没有 Doris 环境的情况下调试前端。生产环境务必设为 `false`。
 
-### 配置项说明（`.env`）
+### 配置项说明（`.env`，所有键需带 `FAULT_VIEW_` 前缀）
 
 | 变量 | 说明 |
 |---|---|
-| `DB_HOST` / `DB_PORT` | Doris 主机与端口（默认 9030） |
-| `DB_USER` / `DB_PASSWORD` | Doris 账号 |
-| `DB_NAME` | 库名 |
-| `USE_MOCK` | true=样例数据；false=真实 Doris |
-| `CORS_ORIGINS` | 允许的前端来源，逗号分隔 |
+| `FAULT_VIEW_DB_HOST` / `FAULT_VIEW_DB_PORT` | Doris 主机与端口（默认 9030） |
+| `FAULT_VIEW_DB_USER` / `FAULT_VIEW_DB_PASSWORD` | Doris 账号 |
+| `FAULT_VIEW_DB_NAME` | 库名 |
+| `FAULT_VIEW_USE_MOCK` | true=样例数据；false=真实 Doris |
+| `FAULT_VIEW_CORS_ORIGINS` | 允许的前端来源，逗号分隔 |
+
+## Docker 部署
+
+本项目支持 Docker 容器化部署（目标环境：Ubuntu 24.04 云主机）。
+
+- 镜像构建：见 `Dockerfile`（多阶段构建，python:3.12-slim）
+- 编排配置：见 `docker-compose.yml`（根目录，用于 `docker compose up -d --build`）
+- 部署辅助：见 `deploy/` 目录（含 install.sh 一键安装、env 模板、空 users.db）
+- 详细指南：见 `DOCKER.md`
+
+配置通过环境变量 `FAULT_VIEW_*` 注入（或挂载 `~/.config/.env` 到容器 `/run/secrets/fault_view.env`）。
 
 ### 许可证
 
@@ -149,7 +160,7 @@ A web visualization platform for vehicle fault data. The backend reads a fault f
    ```powershell
    copy .env.example .env
    ```
-   Edit `.env` and fill in your real Doris connection info (`DB_HOST` / `DB_USER` / `DB_PASSWORD` / `DB_NAME`, etc.).
+   Edit `.env` and fill in your real Doris connection info (all keys require the `FAULT_VIEW_` prefix, e.g. `FAULT_VIEW_DB_HOST` / `FAULT_VIEW_DB_USER` / `FAULT_VIEW_DB_PASSWORD` / `FAULT_VIEW_DB_NAME`, etc.).
 
 3. **Start the server**
    - CLI:
@@ -170,17 +181,28 @@ A web visualization platform for vehicle fault data. The backend reads a fault f
 
 ### MOCK Mode (debug without a database)
 
-Set `USE_MOCK=true` in `.env`; the backend will answer with built-in sample data so you can iterate on the frontend without a Doris instance. In production, set it to `false`.
+Set `FAULT_VIEW_USE_MOCK=true` in `.env`; the backend will answer with built-in sample data so you can iterate on the frontend without a Doris instance. In production, set it to `false`.
 
-### Config Reference (`.env`)
+### Config Reference (`.env`, all keys require the `FAULT_VIEW_` prefix)
 
 | Variable | Description |
 |---|---|
-| `DB_HOST` / `DB_PORT` | Doris host & port (default 9030) |
-| `DB_USER` / `DB_PASSWORD` | Doris credentials |
-| `DB_NAME` | Database name |
-| `USE_MOCK` | true=sample data; false=real Doris |
-| `CORS_ORIGINS` | Allowed frontend origins, comma-separated |
+| `FAULT_VIEW_DB_HOST` / `FAULT_VIEW_DB_PORT` | Doris host & port (default 9030) |
+| `FAULT_VIEW_DB_USER` / `FAULT_VIEW_DB_PASSWORD` | Doris credentials |
+| `FAULT_VIEW_DB_NAME` | Database name |
+| `FAULT_VIEW_USE_MOCK` | true=sample data; false=real Doris |
+| `FAULT_VIEW_CORS_ORIGINS` | Allowed frontend origins, comma-separated |
+
+## Docker Deployment
+
+This project supports Docker containerized deployment (target: Ubuntu 24.04 cloud host).
+
+- Image build: see `Dockerfile` (multi-stage build, python:3.12-slim)
+- Compose config: see `docker-compose.yml` (root, for `docker compose up -d --build`)
+- Deploy helpers: see `deploy/` (install.sh one-shot installer, env template, empty users.db)
+- Full guide: see `DOCKER.md`
+
+Configuration is injected via `FAULT_VIEW_*` environment variables (or mount `~/.config/.env` to `/run/secrets/fault_view.env` in the container).
 
 ### License
 

@@ -913,7 +913,7 @@ document.addEventListener('DOMContentLoaded', () => {
   MultiSelect.init(msModule, ['CAN-Aurix','CAN-MCU','CAN-EHB','CAN-EPB','CAN-PCM','CAN-EPS','CAN-BCU']);
   MultiSelect.init(msVersion, []);
 
-  // 主页园区：输入关键字时触发服务端搜索，覆盖全部6000+园区
+  // 主页园区：输入关键字时触发服务端搜索（园区数量多，需服务端分页过滤）
   MultiSelect.setSearchCallback(msPark, async (q) => {
     try { return await api.parksSearch(q); } catch(e) { return []; }
   });
