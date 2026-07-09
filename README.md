@@ -4,6 +4,59 @@
 
 ---
 
+## ✨ 项目亮点 / Highlights
+
+- **📊 海量数据多维可视化** — 后端直连 Apache Doris（MySQL 协议），面向亿级故障明细的即时多维聚合（模块分布、趋势、Top 车辆/故障码/园区、报错率、90 天热力图），前端 ECharts 5 本地加载优先、CDN 兜底。
+- **🔒 六重安全防护** — 参数化查询防 SQL 注入 · `esc()` 全量转义防 XSS · `safe_csv()` 防 CSV 公式注入 · 5 次失败锁定 15 分钟 · 内存级滑动窗口限流（API/导出/登录三档）· 首次登录**强制**改密（后端 middleware + 前端 UI 双拦截）。
+- **🐳 一键容器化部署** — 多阶段 Dockerfile（builder + runtime，基于 python:3.12-slim 精简）+ `docker-compose.yml` + `deploy/install.sh` 一键安装脚本；生产配置走 `~/.config/.env` 挂载，源码零改动即可从本地开发切换到云主机部署。
+- **🧩 全自研前端组件库** — 无框架、零构建、纯原生 JS 实现：`MultiSelect`（`position:fixed` 精确定位下拉，支持搜索/服务端搜索/程序化选中）· `Heatmap Calendar`（90 天故障强度日历）· `KPI 环比 Hint`（自动色标 up/down/flat）· `Drilldown`（饼图点击弹出下钻浮窗）· `Multi-line Compare`（同环比多曲线叠加）· `Vehicle Profile`（单车画像 + 版本变更时间线）。
+- **🎨 CSS 变量双主题** — 深蓝黑 / 蓝白双主题一键切换，ECharts 实例通过 `dispose + init` 无缝重建，主题切换不丢筛选状态。
+- **⚡ MOCK 模式秒开发** — `.env` 里设 `FAULT_VIEW_USE_MOCK=true`，全部接口返回内置样例数据（含热力图/趋势/Top榜），前端调试无需 Doris 环境。
+
+---
+
+## 📸 功能展示 / Screenshots
+
+> 所有截图均在 **MOCK 模式**（样例数据）下截取，仅用于演示界面效果。/ All screenshots below are taken in **MOCK mode** with synthetic sample data, for UI demonstration only.
+
+### 主页仪表盘（深色主题）/ Dashboard (Dark Theme)
+
+7 张图表并行加载：KPI 环比卡 × 4、90 天故障热力日历、故障模块饼图、报错趋势折线、故障车辆 Top10、故障名称 Top10、园区分布 Top15、报错率 Top10。
+
+![Dashboard Dark](docs/screenshots/02_dashboard_dark.png)
+
+### 主页仪表盘（浅色主题）/ Dashboard (Light Theme)
+
+CSS 变量主题系统 + ECharts 实例重建，一键切换。
+
+![Dashboard Light](docs/screenshots/03_dashboard_light.png)
+
+### 下钻浮窗 / Drilldown
+
+饼图点击任意模块 → 浮窗展开该模块下的故障码明细。
+
+![Drilldown](docs/screenshots/06_dashboard_drilldown.png)
+
+### 明细查询页 / Detail Query Page
+
+明细表格 + 趋势图 + 多曲线同环比对比 + CSV 导出，支持 15+ 维度筛选（园区/供应商/模块/AD版本/8 类部件版本/VIN 模糊搜索等）。
+
+![Query Page](docs/screenshots/04_query_page.png)
+
+### 登录页 / Login Page
+
+Cookie / Header / Query 三种 token 传递方式，首次登录强制改密。
+
+![Login](docs/screenshots/01_login.png)
+
+### 用户管理页（仅 admin）/ Admin User Management (admin only)
+
+管理员可创建 / 编辑 / 禁用 / 删除账号，普通用户无权访问此页。
+
+![Admin](docs/screenshots/05_admin.png)
+
+---
+
 ## 中文说明
 
 ### 项目简介
