@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>用户管理 - 车辆报错可视化</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=1788100000">
+  <script>(function(){var t=localStorage.getItem('theme')||'dark';document.documentElement.setAttribute('data-theme',t);})()</script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: "Microsoft YaHei", sans-serif; background: var(--bg-body); color: var(--text-primary); min-height: 100vh; padding: 20px; }
+    .container { max-width: 900px; margin: 0 auto; }
+    h1 { color: var(--accent); margin-bottom: 20px; font-size: 20px; }
+    .top-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+    .btn { padding: 7px 16px; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; font-family: inherit; }
+    .btn-primary { background: var(--btn-primary); color: #fff; }
+    .btn-danger  { background: var(--btn-danger);  color: #fff; }
+    .btn-success { background: var(--btn-success);  color: #fff; }
+    .btn-back    { background: #455a64; color: #fff; }
+    table { width: 100%; border-collapse: collapse; background: var(--bg-card); border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
+    th { background: var(--bg-table-head); color: var(--text-secondary); padding: 10px 14px; text-align: left; font-size: 13px; }
+    td { padding: 9px 14px; border-bottom: 1px solid var(--table-border); font-size: 13px; color: var(--text-primary); }
+    tr:hover td { background: var(--bg-row-hover); }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 3px; font-size: 11px; }
+    .badge-admin    { background: #f57c00; color: #fff; }
+    .badge-user     { background: #455a64; color: #fff; }
+    .badge-active   { background: var(--btn-success); color: #fff; }
+    .badge-disabled { background: var(--btn-danger);  color: #fff; }
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 1000; align-items: center; justify-content: center; }
+    .modal.show { display: flex; }
+    .modal-box { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 24px; width: 360px; }
+    .modal-box h3 { color: var(--accent); margin-bottom: 16px; }
+    .form-group { margin-bottom: 14px; }
+    .form-group label { display: block; font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; }
+    .form-group input, .form-group select { width: 100%; padding: 8px 10px; background: var(--bg-input); border: 1px solid var(--border-input); border-radius: 4px; color: var(--text-primary); font-size: 13px; font-family: inherit; }
+    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+    .msg { font-size: 12px; color: #ef5350; margin-top: 8px; }
+    #searchInput { padding:6px 10px; background:var(--bg-input); border:1px solid var(--border-input); border-radius:4px; color:var(--text-primary); font-size:13px; width:180px; font-family:inherit; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="top-bar">
+      <h1>用户管理</h1>
+      <button class="btn btn-primary" onclick="showCreate()">新建用户</button>
+      <input type="text" id="searchInput" placeholder="搜索用户名..." oninput="filterUsers()">
+      <div style="flex:1"></div>
+      <button class="btn btn-back" onclick="location.href='/'">返回主页</button>
+      <button class="btn btn-danger" onclick="doLogout()">退出登录</button>
+      <button class="theme-switch" id="themeSwitch" title="切换主题">🌙</button>
+    </div>
+    <table>
+      <thead><tr><th>ID</th><th>用户名</th><th>角色</th><th>状态</th><th>创建时间</th><th>最后登录</th><th>操作</th></tr></thead>
+      <tbody id="userTable"><tr><td colspan="7">加载中...</td></tr></tbody>
+    </table>
+  </div>
+
+  <div class="modal" id="modal">
+    <div class="modal-box">
+      <h3 id="modalTitle">新建用户</h3>
+      <div class="form-group">
+        <label>用户名</label>
+        <input type="text" id="mUsername" autocomplete="off">
+      </div>
+      <div class="form-group">
+        <label>密码（留空则不修改）</label>
+        <input type="password" id="mPassword" autocomplete="new-password">
+      </div>
+      <div class="form-group">
+        <label>角色</label>
+        <select id="mRole"><option value="user">普通用户</option><option value="admin">管理员</option></select>
+      </div>
+      <div class="form-group">
+        <label>状态</label>
+        <select id="mActive"><option value="1">启用</option><option value="0">禁用</option></select>
+      </div>
+      <div class="msg" id="mMsg"></div>
+      <div class="modal-actions">
+        <button class="btn btn-back" onclick="hideModal()">取消</button>
+        <button class="btn btn-primary" id="mSubmit" onclick="submitModal()">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let editingId = null;
+    let allUsers = [];
+
+    async function apiFetch(url, opts = {}) {
+      const res = await fetch(url, { ...opts, credentials: 'include' });
+      if (res.status === 401) { location.href = '/login'; return null; }
+      return res.json();
+    }
+
+    function esc(s) {
+      if (!s) return '';
+      return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function renderUsers(users) {
+      const tbody = document.getElementById('userTable');
+      if (!users.length) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#5a7a9a;padding:20px">无匹配用户</td></tr>';
+        return;
+      }
+      tbody.innerHTML = users.map(u => `
+        <tr>
+          <td>${esc(u.id)}</td>
+          <td>${esc(u.username)}</td>
+          <td><span class="badge badge-${esc(u.role)}">${esc(u.role)}</span></td>
+          <td><span class="badge badge-${u.is_active ? 'active' : 'disabled'}">${u.is_active ? '启用' : '禁用'}</span></td>
+          <td>${u.created_at ? esc(u.created_at.slice(0,16)) : '-'}</td>
+          <td>${u.last_login ? esc(u.last_login.slice(0,16)) : '从未'}</td>
+          <td>
+            <button class="btn btn-primary" style="padding:3px 8px;font-size:11px"
+              data-action="edit" data-id="${u.id}" data-username="${esc(u.username)}" data-role="${esc(u.role)}" data-active="${u.is_active}">编辑</button>
+            <button class="btn btn-danger" style="padding:3px 8px;font-size:11px"
+              data-action="delete" data-id="${u.id}" data-username="${esc(u.username)}">删除</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function loadUsers() {
+      const d = await apiFetch('/auth/users');
+      if (!d || d.code !== 0) return;
+      allUsers = d.data;
+      filterUsers();
+    }
+
+    function filterUsers() {
+      const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+      const filtered = q ? allUsers.filter(u => u.username.toLowerCase().includes(q)) : allUsers;
+      renderUsers(filtered);
+    }
+
+    document.getElementById('userTable').addEventListener('click', e => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const { action, id, username, role, active } = btn.dataset;
+      if (action === 'edit') showEdit(id, username, role, parseInt(active));
+      if (action === 'delete') doDelete(id, username);
+    });
+
+    function showCreate() {
+      editingId = null;
+      document.getElementById('modalTitle').textContent = '新建用户';
+      document.getElementById('mUsername').value = '';
+      document.getElementById('mUsername').disabled = false;
+      document.getElementById('mPassword').value = '';
+      document.getElementById('mRole').value = 'user';
+      document.getElementById('mActive').value = '1';
+      document.getElementById('mMsg').textContent = '';
+      document.getElementById('modal').classList.add('show');
+    }
+
+    function showEdit(id, username, role, active) {
+      editingId = id;
+      document.getElementById('modalTitle').textContent = '编辑用户: ' + username;
+      document.getElementById('mUsername').value = username;
+      document.getElementById('mUsername').disabled = true;
+      document.getElementById('mPassword').value = '';
+      document.getElementById('mRole').value = role;
+      document.getElementById('mActive').value = String(active);
+      document.getElementById('mMsg').textContent = '';
+      document.getElementById('modal').classList.add('show');
+    }
+
+    function hideModal() { document.getElementById('modal').classList.remove('show'); }
+
+    async function submitModal() {
+      const msg = document.getElementById('mMsg');
+      const btn = document.getElementById('mSubmit');
+      msg.textContent = '';
+      btn.disabled = true;
+      try {
+        if (editingId === null) {
+          const username = document.getElementById('mUsername').value.trim();
+          const password = document.getElementById('mPassword').value;
+          const role = document.getElementById('mRole').value;
+          if (!username) { msg.textContent = '用户名不能为空'; return; }
+          if (!password || password.length < 6) { msg.textContent = '密码至少6位'; return; }
+          const d = await apiFetch('/auth/users', {
+            method: 'POST', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({ username, password, role })
+          });
+          if (d && d.code === 0) { hideModal(); loadUsers(); }
+          else { msg.textContent = d ? d.msg : '请求失败'; }
+        } else {
+          const password = document.getElementById('mPassword').value || null;
+          const role = document.getElementById('mRole').value;
+          const is_active = parseInt(document.getElementById('mActive').value);
+          const d = await apiFetch('/auth/users/' + editingId, {
+            method: 'PUT', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({ password, role, is_active })
+          });
+          if (d && d.code === 0) { hideModal(); loadUsers(); }
+          else { msg.textContent = d ? d.msg : '请求失败'; }
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function doDelete(id, username) {
+      if (!confirm('确认删除用户 ' + username + '？')) return;
+      const d = await apiFetch('/auth/users/' + id, { method: 'DELETE' });
+      if (d && d.code === 0) loadUsers();
+      else alert(d ? d.msg : '删除失败');
+    }
+
+    async function doLogout() {
+      try { await apiFetch('/auth/logout', { method: 'POST' }); } catch(e) {}
+      localStorage.removeItem('user');
+      location.href = '/login';
+    }
+
+    // 主题
+    (function() {
+      function applyTheme(t) {
+        document.documentElement.setAttribute('data-theme', t);
+        document.body.setAttribute('data-theme', t);
+        localStorage.setItem('theme', t);
+        const btn = document.getElementById('themeSwitch');
+        if (btn) { btn.textContent = t === 'dark' ? '🌙' : '☀️'; btn.title = t === 'dark' ? '切换到浅色模式' : '切换到深色模式'; }
+      }
+      applyTheme(localStorage.getItem('theme') || 'dark');
+      document.getElementById('themeSwitch').addEventListener('click', () => {
+        applyTheme((document.body.getAttribute('data-theme') || 'dark') === 'dark' ? 'light' : 'dark');
+      });
+    })();
+
+    // 前端鉴权：验证当前用户是否为 admin，非 admin 立即重定向
+    fetch('/auth/me', { credentials: 'include' })
+      .then(async r => {
+        // 必须改密（初始密码等）：admin.html 未引入 changepwd.js，跳回主页让强制窗弹出
+        // security_middleware 以 403 + X-Must-Change-Password:1 返回，需先看 header 再解析 body
+        if (r.status === 403 && r.headers.get('X-Must-Change-Password') === '1') {
+          alert('请先修改初始密码');
+          location.href = '/';
+          return null;
+        }
+        // 401/403 其他情况：跳登录
+        if (r.status === 401 || r.status === 403) {
+          location.href = '/login';
+          return null;
+        }
+        return r.json();
+      })
+      .then(d => {
+        if (!d) return;  // 前面已跳转
+        if (d.code !== 0 || !d.data || d.data.role !== 'admin') {
+          location.href = '/login';
+          return;
+        }
+        loadUsers();
+      })
+      .catch(err => {
+        console.error('auth check failed:', err);
+        location.href = '/login';
+      });
+  </script>
+</body>
+</html>

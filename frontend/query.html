@@ -1,0 +1,1440 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>报错明细查询 - 车辆报错可视化</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=1788700000">
+  <script>(function(){var t=localStorage.getItem('theme')||'dark';document.documentElement.setAttribute('data-theme',t);})()</script>
+  <style>
+    .query-wrap { padding: 0 24px 24px; }
+    .query-filter { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 16px 20px; margin-bottom: 14px; }
+    .query-filter h3 { font-size: 13px; color: var(--text-secondary); margin-bottom: 12px; }
+    .filter-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 16px; }
+    .filter-item .ms-input { width: 100%; }
+    .filter-item { display: flex; flex-direction: column; gap: 5px; }
+    .filter-item label { font-size: 12px; color: var(--text-muted); }
+    .filter-item input, .filter-item select {
+      background: var(--bg-input); border: 1px solid var(--border-input); color: var(--text-primary);
+      padding: 6px 8px; border-radius: 4px; font-size: 12px; font-family: inherit; width: 100%;
+    }
+    .filter-item .multi-select { width: 100%; max-width: 100%; min-width: unset; }
+    .filter-item .ms-display { width: 100%; }
+    .filter-actions { display: flex; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+    .result-bar { display: flex; align-items: center; gap: 12px; padding: 8px 0; flex-wrap: wrap; }
+    .result-info { font-size: 13px; color: var(--text-secondary); }
+    .table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); }
+    .data-table { width: max-content; min-width: 100%; border-collapse: collapse; font-size: 12px; }
+    .data-table thead th {
+      position: sticky; top: 0;
+      background: var(--bg-table-head); color: var(--text-secondary);
+      text-align: left; padding: 9px 14px;
+      border-bottom: 1px solid var(--border-input);
+      white-space: nowrap; z-index: 2;
+    }
+    /* 前 2 列横向 sticky（横向滚动时固定左侧） */
+    .data-table th:nth-child(1) { position: sticky; left: 0; background: var(--bg-table-head); z-index: 1; }
+    .data-table td:nth-child(1) { position: sticky; left: 0; background: var(--bg-card); z-index: 1; }
+    .data-table th:nth-child(2) { position: sticky; left: 60px; background: var(--bg-table-head); z-index: 1; }
+    .data-table td:nth-child(2) { position: sticky; left: 60px; background: var(--bg-card); z-index: 1; }
+    /* 左上角单元格（前 2 列表头）同时 sticky top+left，z-index 最高，避免被首列/表头遮挡 */
+    .data-table thead th:nth-child(1), .data-table thead th:nth-child(2) { z-index: 3; }
+    .data-table tbody td {
+      padding: 7px 14px; border-bottom: 1px solid var(--table-border);
+      color: var(--text-primary); white-space: nowrap; vertical-align: top;
+    }
+    .data-table tbody td.wrap { white-space: normal; min-width: 200px; max-width: 360px; }
+    .data-table tbody tr:hover { background: var(--bg-row-hover); }
+    .empty-tip { text-align: center; color: var(--text-dim); padding: 32px; font-size: 13px; }
+    .page-bar { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+    .page-bar select { background: var(--bg-input); border: 1px solid var(--border-input); color: var(--text-primary); padding: 4px 8px; border-radius: 4px; font-size: 12px; }
+    /* pv-* 样式已移至 style.css 全局 */
+    /* 多曲线对比：右侧图例栏条目 */
+    .cmp-legend-item {
+      display: flex; align-items: flex-start; gap: 5px;
+      padding: 4px 6px; border-radius: 4px; font-size: 11px;
+      color: var(--text-secondary); cursor: pointer;
+      border: 1px solid transparent;
+      transition: border-color 0.15s;
+    }
+    .cmp-legend-item:hover { border-color: var(--border-input); }
+    .cmp-legend-item.cmp-legend-active { border-color: var(--accent); color: var(--accent); }
+    .cmp-legend-item.cmp-legend-hidden { opacity: 0.45; }
+    .cmp-legend-item.cmp-legend-hidden .cmp-legend-label { text-decoration: line-through; }
+    .cmp-legend-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; margin-top: 2px; cursor: pointer; }
+    .cmp-legend-item.cmp-legend-hidden .cmp-legend-dot { background: var(--text-dim) !important; }
+    .cmp-legend-label { flex: 1; min-width: 0; word-break: break-all; line-height: 1.4; }
+    .cmp-legend-label input {
+      width: 100%; background: var(--bg-input); border: 1px solid var(--accent);
+      color: var(--text-primary); border-radius: 3px; padding: 1px 4px;
+      font-size: 11px; font-family: inherit; outline: none;
+    }
+    .cmp-legend-del {
+      flex-shrink: 0; color: var(--text-dim); font-size: 14px; line-height: 1;
+      padding: 0 1px; cursor: pointer;
+    }
+    .cmp-legend-del:hover { color: #ef5350; }
+    .cmp-legend-main { cursor: default; opacity: 0.8; }
+
+    /* 车辆版本信息区 */
+    #vehicleVersionBox {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 8px; padding: 12px 16px; margin-bottom: 14px; display: none;
+    }
+    #vehicleVersionBox .vv-title {
+      font-size: 13px; color: var(--accent); font-weight: 600; margin-bottom: 10px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    #vehicleVersionBox .vv-close {
+      font-size: 16px; cursor: pointer; color: var(--text-dim); line-height: 1; padding: 0 2px;
+    }
+    #vehicleVersionBox .vv-close:hover { color: var(--text-primary); }
+    .vv-current { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .vv-badge {
+      background: var(--bg-input); border: 1px solid var(--border-input);
+      border-radius: 4px; padding: 3px 8px; font-size: 11px;
+    }
+    .vv-badge .vv-part { color: var(--text-muted); margin-right: 4px; }
+    .vv-badge .vv-val { color: var(--text-primary); font-weight: 500; }
+    .vv-badge .vv-empty { color: var(--text-dim); }
+    .vv-history { margin-top: 6px; }
+    .vv-history-title { font-size: 11px; color: var(--text-secondary); margin-bottom: 6px; }
+    .vv-timeline { display: flex; flex-direction: column; gap: 4px; max-height: 200px; overflow-y: auto; }
+    .vv-entry {
+      display: flex; gap: 10px; font-size: 11px;
+      padding: 4px 8px; border-radius: 4px; background: var(--bg-input);
+    }
+    .vv-entry .vv-dt { color: var(--text-muted); white-space: nowrap; flex-shrink: 0; }
+    .vv-entry .vv-changes { color: var(--text-secondary); flex: 1; }
+    .vv-change-item { display: inline-block; margin-right: 8px; }
+    .vv-change-from { color: var(--text-dim); text-decoration: line-through; margin-right: 3px; }
+    .vv-change-to { color: var(--accent); }
+
+    /* 车辆档案面板 */
+    .vp-stat { display:flex; flex-direction:column; gap:2px; }
+    .vp-stat-label { font-size:11px; color:var(--text-muted); }
+    .vp-stat-value { font-size:20px; font-weight:600; color:var(--text-primary); }
+    .vp-stat-unit { font-size:11px; color:var(--text-dim); font-weight:400; margin-left:2px; }
+    .vp-part-badge {
+      background: var(--bg-input); border: 1px solid var(--border-input);
+      border-radius: 4px; padding: 4px 10px; font-size: 11px;
+      color: var(--text-primary); position: relative;
+    }
+    .vp-part-badge .vp-part-name { color: var(--text-muted); margin-right: 4px; }
+    .vp-part-badge .vp-part-empty { color: var(--text-dim); }
+    /* 自定义 tooltip：hover 时显示 data-tip 内容，支持换行（用 &#10; 编码换行符） */
+    .vp-part-badge[data-tip]:hover::after {
+      content: attr(data-tip);
+      position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%);
+      background: #0f1729; color: #e8f0fe; border: 1px solid var(--border-input);
+      padding: 6px 10px; border-radius: 4px; font-size: 11px; line-height: 1.6;
+      white-space: pre; z-index: 9999; pointer-events: none;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+    }
+    .vp-part-badge[data-tip]:hover::before {
+      content: ''; position: absolute; left: 50%; bottom: calc(100% + 1px);
+      transform: translateX(-50%); border: 5px solid transparent;
+      border-top-color: var(--border-input); z-index: 9999; pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+
+<nav class="top-nav">
+  <div style="display:flex;align-items:center;gap:16px">
+    <a href="/" style="color:var(--text-secondary);text-decoration:none;font-size:13px">← 返回主页</a>
+    <h1 style="font-size:17px">报错明细查询</h1>
+  </div>
+  <div class="nav-right">
+    <span id="userInfo" class="user-name"></span>
+    <button class="nav-btn" id="btnChangePwd" style="display:none;background:var(--btn-primary)">修改密码</button>
+    <button class="nav-btn" id="btnLogout">退出</button>
+    <button class="theme-switch" id="themeSwitch" title="切换主题">🌙</button>
+  </div>
+</nav>
+
+<div class="main-grid" id="mainGrid">
+  <aside class="filter-panel">
+    <button class="filter-toggle" id="filterToggle" onclick="toggleFilterPanel()" title="收起筛选栏">❮</button>
+    <div class="collapsed-hint">筛 选 栏</div>
+    <div class="filter-panel-inner">
+      <div class="filter-group">
+        <label>开始时间</label>
+        <div style="display:flex;gap:4px">
+          <input type="date" id="qStartDate" style="flex:1;min-width:0">
+          <input type="time" id="qStartTime" value="00:00" style="width:82px;flex-shrink:0">
+        </div>
+      </div>
+      <div class="filter-group">
+        <label>结束时间</label>
+        <div style="display:flex;gap:4px">
+          <input type="date" id="qEndDate" style="flex:1;min-width:0">
+          <input type="time" id="qEndTime" value="23:59" style="width:82px;flex-shrink:0">
+        </div>
+      </div>
+      <div class="filter-group">
+        <label>显示条数</label>
+        <select id="qPageSize">
+          <option value="1000" selected>前 1000 条</option>
+          <option value="10000">前 10000 条</option>
+          <option value="50000">前 50000 条</option>
+        </select>
+      </div>
+      <div class="filter-divider"></div>
+      <div class="filter-group">
+        <label>园区</label>
+        <div class="multi-select" id="qPark" data-placeholder="全部园区"></div>
+      </div>
+      <div class="filter-group">
+        <label>供应商/车型</label>
+        <div class="multi-select" id="qSupplier" data-placeholder="全部"></div>
+      </div>
+      <div class="filter-group">
+        <label>故障模块</label>
+        <div class="multi-select" id="qModule" data-placeholder="全部"></div>
+      </div>
+      <div class="filter-group">
+        <label>AD版本</label>
+        <div class="multi-select" id="qVersion" data-placeholder="全部"></div>
+      </div>
+      <div class="filter-group">
+        <label>故障名称</label>
+        <input type="text" id="qName" placeholder="故障名称关键字（逗号分隔多个）">
+      </div>
+      <div class="filter-group">
+        <label>故障码</label>
+        <input type="text" id="qCode" placeholder="如 U110987（逗号分隔多个）">
+      </div>
+      <div class="filter-group">
+        <label>车辆ID (VIN_ID)</label>
+        <input type="text" id="qVin" placeholder="车辆ID关键字（逗号分隔多个）">
+      </div>
+      <div class="filter-group">
+        <label>部件版本</label>
+        <div class="pv-widget">
+          <button class="pv-btn" id="pvBtn" type="button">全部版本</button>
+          <div class="pv-panel" id="pvPanel">
+            <div class="pv-row"><label>Aurix</label><div class="multi-select" id="pvAurix" data-placeholder="全部"></div></div>
+            <div class="pv-row"><label>MCU</label><div class="multi-select" id="pvMcu" data-placeholder="全部"></div></div>
+            <div class="pv-row"><label>BCU</label><div class="multi-select" id="pvBcu" data-placeholder="全部"></div></div>
+            <div class="pv-row"><label>VCU</label><div class="multi-select" id="pvVcu" data-placeholder="全部"></div></div>
+            <div class="pv-row"><label>AEB</label><div class="multi-select" id="pvAeb" data-placeholder="全部"></div></div>
+            <div class="pv-row"><label>EHB</label><div class="multi-select" id="pvEhb" data-placeholder="全部"></div></div>
+            <div class="pv-row"><label>EPB</label><div class="multi-select" id="pvEpb" data-placeholder="全部"></div></div>
+            <div class="pv-row"><label>EPS</label><div class="multi-select" id="pvEps" data-placeholder="全部"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="filter-divider"></div>
+      <div class="filter-actions">
+        <button class="btn btn-primary" id="btnSearch">查 询</button>
+        <button class="btn" style="background:#26a69a;color:#fff" id="btnVehicleProfile">车辆档案</button>
+      </div>
+      <div class="filter-actions" style="margin-top:0">
+        <button class="btn" style="background:var(--accent);color:#04202e;font-weight:600" id="btnAddLine">添加图线</button>
+        <button class="btn btn-export" id="btnExport">导出 CSV</button>
+      </div>
+      <button class="btn" style="width:100%;background:var(--bg-input);color:var(--text-secondary)" id="btnReset">重 置</button>
+      <div style="font-size:10px;color:var(--text-dim);line-height:1.5">每次查询需间隔 5 秒；导出 CSV 最多 10 万条</div>
+    </div>
+  </aside>
+  <main class="content-area">
+    <!-- 车辆档案面板（点击"查询车辆档案"时显示） -->
+    <div id="vehicleProfileBox" style="display:none;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:14px 18px">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+        <div style="font-size:14px;color:var(--accent);font-weight:600">车辆档案 <span id="vpVinId" style="color:var(--text-primary)"></span> <span id="vpRealVin" style="font-size:11px;color:var(--text-dim);margin-left:8px"></span></div>
+        <span style="cursor:pointer;color:var(--text-dim);font-size:16px" onclick="hideVehicleProfileBox()" title="关闭">×</span>
+      </div>
+      <div id="vpStats" style="display:flex;gap:24px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--border)">
+        <!-- 4 个统计小卡片 -->
+      </div>
+      <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px">部件当前版本 <span style="font-size:10px;color:var(--text-dim)">（悬停查看上一版本）</span></div>
+      <div id="vpParts" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+    </div>
+
+    <!-- 车辆版本信息（单车查询时显示） -->
+    <div id="vehicleVersionBox">
+      <div class="vv-title">
+        <span id="vvVehicleLabel">车辆版本信息</span>
+        <span class="vv-close" onclick="hideVehicleVersionBox()" title="关闭">×</span>
+      </div>
+      <div class="vv-current" id="vvCurrent"></div>
+      <div class="vv-history" id="vvHistory" style="display:none">
+        <div class="vv-history-title">时间范围内版本变更记录</div>
+        <div class="vv-timeline" id="vvTimeline"></div>
+      </div>
+    </div>
+
+    <!-- 报错趋势图（查询后显示） -->
+    <div class="chart-box" id="qTrendBox" style="height:520px;display:none">
+      <div class="chart-title" style="display:flex;align-items:center;justify-content:space-between">
+        <span>报错趋势</span>
+        <select id="qGranularity" style="font-size:11px;padding:2px 6px;background:var(--bg-input);border:1px solid var(--border-input);color:var(--text-secondary);border-radius:4px;cursor:pointer;font-family:inherit">
+          <option value="day">按天</option>
+          <option value="hour">按小时</option>
+        </select>
+      </div>
+      <div style="display:flex;flex:1;min-height:0">
+        <div class="chart-body" id="qChartTrend" style="flex:1;min-width:0"></div>
+        <div id="cmpLegendPanel" style="width:200px;flex-shrink:0;border-left:1px solid var(--border);overflow-y:auto;padding:8px 6px;display:flex;flex-direction:column;gap:4px">
+          <!-- 操作提示 -->
+          <div style="font-size:10px;color:var(--text-dim);padding:0 2px 4px;border-bottom:1px solid var(--border);margin-bottom:2px;line-height:1.6">单击编辑 · 双击重命名<br>点击色块可隐藏/显示图线</div>
+          <!-- 主线条目（始终显示） -->
+          <div id="cmpLegendMain" class="cmp-legend-item cmp-legend-main"></div>
+          <!-- 对比线列表 -->
+          <div id="cmpLegendList"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="result-bar">
+      <span class="result-info" id="resultInfo">—</span>
+      <div style="flex:1"></div>
+      <div class="page-bar">
+        <button class="btn-mini" id="btnPrev">上一页</button>
+        <span class="page-indicator" id="pageIndicator">1 / 1</span>
+        <button class="btn-mini" id="btnNext">下一页</button>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>报错时间</th>
+            <th>车辆ID</th>
+            <th>车辆VIN</th>
+            <th>故障模块</th>
+            <th>故障名称</th>
+            <th>故障码</th>
+            <th>供应商/车型</th>
+            <th>处理方案</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody">
+          <tr><td colspan="9" id="initTip" class="empty-tip">请设置筛选条件后点击「查询」</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+</div>
+
+<script src="/static/lib/echarts.min.js"></script>
+<script src="/static/js/api.js?v=1788700000"></script>
+<script src="/static/js/multiselect.js?v=1788300000"></script>
+<script src="/static/js/changepwd.js?v=1782700000"></script>
+<script>
+// ── 状态 ──
+const BASE_COL_COUNT   = 9;    // 固定表格列数（#/报错时间/车辆ID/车辆VIN/故障模块/故障名称/故障码/供应商/处理方案）
+const Q_SEARCH_INTERVAL = 5000;
+const Q_MAX_DAYS        = 180;
+let qPage = 1, qTotal = 0;
+let qParkMs, qSupplierMs, qModuleMs, qVersionMs;
+let qLastSearchTime = 0;
+let _searchInFlight = false;
+let qRawVin = null;
+let qLastFilters = null;       // 上次查询的完整参数（翻页时复用）
+let qLastActiveParts = [];     // 上次查询的部件版本列（翻页时复用）
+
+const PV_PARTS = [
+  { key: 'aurix', label: 'Aurix',  elId: 'pvAurix' },
+  { key: 'mcu',   label: 'MCU',    elId: 'pvMcu'   },
+  { key: 'bcu',   label: 'BCU',    elId: 'pvBcu'   },
+  { key: 'vcu',   label: 'VCU',    elId: 'pvVcu'   },
+  { key: 'aeb',   label: 'AEB',    elId: 'pvAeb'   },
+  { key: 'ehb',   label: 'EHB',    elId: 'pvEhb'   },
+  { key: 'epb',   label: 'EPB',    elId: 'pvEpb'   },
+  { key: 'eps',   label: 'EPS',    elId: 'pvEps'   },
+];
+let pvMsInstances = {};  // { aurix: DOM element, ... }
+
+// ── 趋势图 ──
+let qTrendChart = null;
+let qTrendRO = null;            // 趋势图 ResizeObserver（重渲时清理，避免累积）
+let qTrendResizeHandler = null; // 趋势图 window resize 监听器（同上）
+let qCompareLines = [];  // [{start, end, park, supplier, module, version, vin, raw_vin, name, code, *_ver, label, color}]
+let qEditingLineIdx = null;  // 当前编辑的图线索引（null=新增模式）
+let qHiddenLines = {};        // 被点击隐藏的图线 { [label]: true }，跨重绘保持
+let qLastSeriesList = [];     // 最后一次渲染的 seriesList，用于 selected 精确更新
+const COMPARE_COLORS = ['#4fc3f7','#ff7043','#66bb6a','#ffa726','#ab47bc','#ec407a','#7e57c2','#26a69a','#8d6e63','#78909c'];
+const MAX_COMPARE_LINES = 10;  // 对比线上限（加主线共 11 条，颜色取模复用）
+
+function initQTrendChart() {
+  const el = document.getElementById('qChartTrend');
+  if (!el) return;
+  // 清理旧的 RO 和 resize 监听，避免反复调用累积
+  if (qTrendRO) { qTrendRO.disconnect(); qTrendRO = null; }
+  if (qTrendResizeHandler) { window.removeEventListener('resize', qTrendResizeHandler); qTrendResizeHandler = null; }
+  const theme = (document.body.getAttribute('data-theme') || 'dark') === 'light' ? '' : 'dark';
+  if (qTrendChart) { qTrendChart.dispose(); }
+  qTrendChart = echarts.init(el, theme);
+  // 建 RO 和 resize 监听，赋给外部变量以便后续清理
+  qTrendResizeHandler = () => qTrendChart && qTrendChart.resize();
+  window.addEventListener('resize', qTrendResizeHandler);
+  if (typeof ResizeObserver !== 'undefined') {
+    qTrendRO = new ResizeObserver(() => {
+      if (qTrendChart) { try { qTrendChart.resize(); } catch(e) {} }
+    });
+    qTrendRO.observe(el);
+  }
+}
+
+// seriesList: [{ label, color, dates, counts }]
+function renderQTrend(seriesList) {
+  if (!qTrendChart) return;
+  const list = seriesList || [];
+  qLastSeriesList = list;  // 缓存，供 dot 点击时精确更新 selected
+  const multi = list.length > 1;
+  const todayStr = fmtDate(new Date());
+  const gran = document.getElementById('qGranularity') ? document.getElementById('qGranularity').value : 'day';
+  // 合并所有 dates 为并集（排序去重）
+  const dateSet = new Set();
+  list.forEach(s => (s.dates || []).forEach(d => dateSet.add(d)));
+  const unionDates = Array.from(dateSet).sort();
+  // 每条 series 按并集对齐，缺失位置填 null（ECharts 显示断点）
+  const series = list.map(s => {
+    const map = {};
+    const sd = s.dates || [], sc = s.counts || [];
+    for (let i = 0; i < sd.length; i++) map[sd[i]] = sc[i];
+    const aligned = unionDates.map((d, idx) => {
+      const val = d in map ? map[d] : 0;  // 无记录的日期填 0（当天确实无故障），不填 null（断线）
+      // 按天粒度时，如果是今天的数据点，标记为未完整（虚线点）
+      if (gran === 'day' && d === todayStr && (d in map)) {
+        return { value: val, symbol: 'circle', symbolSize: 8,
+          itemStyle: { color: s.color, opacity: 0.5, borderColor: s.color, borderWidth: 2, borderType: 'dashed' } };
+      }
+      return val;
+    });
+    const hidden = !!qHiddenLines[s.label];
+    const o = {
+      name: s.label,
+      type: 'line',
+      data: aligned,
+      smooth: true,
+      connectNulls: true,
+      lineStyle: { width: hidden ? 0 : 2, opacity: hidden ? 0 : 1 },
+      itemStyle: { color: s.color, opacity: hidden ? 0 : 1 },
+      symbol: hidden ? 'none' : 'emptyCircle',
+      tooltip: { show: !hidden },
+    };
+    if (!multi) o.areaStyle = { opacity: hidden ? 0 : 0.25 };
+    return o;
+  });
+  qTrendChart.setOption({
+    tooltip: {
+      trigger: 'axis',
+      formatter: (params) => {
+        if (!params || !params.length) return '';
+        let html = `<b>${esc(params[0].axisValue)}</b><br/>`;
+        const axisDate = (params[0].axisValue || '').slice(0, 10);
+        const isToday = gran === 'day' && axisDate === todayStr;
+        if (isToday) html += `<div style="font-size:10px;color:#ffa726;margin-bottom:2px">⚠ 今日数据统计中，暂不完整</div>`;
+        params.forEach(p => {
+          if (p.value == null) return;
+          // 隐藏的线不在 tooltip 中显示
+          const sLabel = list[p.seriesIndex] ? list[p.seriesIndex].label : '';
+          if (qHiddenLines[sLabel]) return;
+          const lineFilters = p.seriesIndex === 0 ? null : qCompareLines[p.seriesIndex - 1];
+          const tip = lineFilters ? `<span style="font-size:10px;color:#aaa;display:block;white-space:pre-line">${esc(_filtersToTooltip(lineFilters))}</span>` : '';
+          html += `<div style="margin:2px 0">${p.marker}<b>${esc(p.seriesName)}</b>：${p.value}${tip}</div>`;
+        });
+        return html;
+      },
+    },
+    legend: { show: false },
+    grid: { left: 20, right: 20, top: 30, bottom: 60, containLabel: true },
+    xAxis: { type: 'category', data: unionDates, axisLabel: { rotate: 30, fontSize: 11 } },
+    yAxis: { type: 'value', minInterval: 1 },
+    dataZoom: [{ type: 'inside' }, { type: 'slider', height: 18, bottom: 8 }],
+    series,
+  }, true);
+}
+
+// 生成主线标签："当前 YYYY-MM-DD ~ YYYY-MM-DD"（有 raw_vin 则标出）
+function cmpMainLabel(filters) {
+  const s = (filters.start || '').slice(0, 10);
+  const e = (filters.end || '').slice(0, 10);
+  let label = `当前 ${s} ~ ${e}`;
+  if (filters.raw_vin) label += ` (${filters.raw_vin})`;
+  else if (filters.vin) label += ` (ID:${filters.vin})`;
+  return label;
+}
+
+async function loadQTrend(filters) {
+  if (!qTrendChart) return;
+  qTrendChart.showLoading({ text: '加载中...', textColor: '#90b8d8', maskColor: 'rgba(15,23,41,0.7)' });
+  try {
+    const gran = document.getElementById('qGranularity').value;
+    // 从 filters 中提取部件版本参数，确保趋势图与明细查询使用相同筛选条件
+    const pvExtra = Object.fromEntries(
+      Object.entries(filters).filter(([k]) => k.endsWith('_ver'))
+    );
+    // 主线：使用完整筛选条件
+    const mainPromise = api.trend(
+      filters.start, filters.end, gran,
+      filters.park, filters.supplier, filters.vin, filters.module, filters.version,
+      {
+        ...pvExtra,
+        raw_vin: filters.raw_vin || undefined,
+        code: filters.code || undefined,
+        name: filters.name || undefined,
+      }
+    );
+    // 对比线：传各自的完整筛选条件
+    const cmpPromises = qCompareLines.map(c => {
+      const pvExtra = {};
+      ['aurix','mcu','bcu','vcu','aeb','ehb','epb','eps'].forEach(k => {
+        if (c[`${k}_ver`]) pvExtra[`${k}_ver`] = c[`${k}_ver`];
+      });
+      return api.trend(
+        c.start, c.end, gran,
+        c.park || null, c.supplier || null, c.vin || null, c.module || null, c.version || null,
+        { raw_vin: c.raw_vin || undefined, code: c.code || undefined, name: c.name || undefined, ...pvExtra }
+      );
+    });
+    const [mainData, ...cmpData] = await Promise.all([mainPromise, ...cmpPromises]);
+    const seriesList = [
+      { label: cmpMainLabel(filters), color: COMPARE_COLORS[0], dates: mainData.dates, counts: mainData.counts },
+      ...qCompareLines.map((c, i) => ({
+        label: c.label,
+        color: c.color,
+        dates: cmpData[i] ? cmpData[i].dates : [],
+        counts: cmpData[i] ? cmpData[i].counts : [],
+      })),
+    ];
+    renderQTrend(seriesList);
+    renderCmpList();  // 同步更新右侧图例主线标签
+  } catch(e) {
+    qTrendChart.hideLoading();
+  } finally {
+    if (qTrendChart) qTrendChart.hideLoading();
+  }
+}
+
+function fmtDate(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+function todayStr() { return fmtDate(new Date()); }
+function esc(s) {
+  if (!s) return '';
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function initPvWidget() {
+  const btn   = document.getElementById('pvBtn');
+  const panel = document.getElementById('pvPanel');
+
+  // 各部件 MultiSelect 初始化
+  PV_PARTS.forEach(p => {
+    const el = document.getElementById(p.elId);
+    MultiSelect.init(el, []);
+    pvMsInstances[p.key] = el;
+  });
+
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    const open = panel.classList.toggle('pv-open');
+    if (open) {
+      const r = btn.getBoundingClientRect();
+      const vw = window.innerWidth;
+      let left = r.left;
+      const W = 340;
+      if (left + W > vw - 8) left = vw - W - 8;
+      if (left < 8) left = 8;
+      panel.style.top  = (r.bottom + 4) + 'px';
+      panel.style.left = left + 'px';
+      // 页面滚动时自动关闭面板（capture: true 让嵌套滚动容器也触发；once: true 自动清理监听器）
+      window.addEventListener('scroll', () => panel.classList.remove('pv-open'), { capture: true, once: true });
+    }
+  });
+
+  document.addEventListener('click', e => {
+    if (!panel.contains(e.target) && e.target !== btn) {
+      panel.classList.remove('pv-open');
+    }
+  });
+}
+
+function updatePvBtn() {
+  const active = PV_PARTS.filter(p => {
+    const vals = MultiSelect.getValues(pvMsInstances[p.key]);
+    return vals && vals.length > 0;
+  });
+  const btn = document.getElementById('pvBtn');
+  if (active.length === 0) {
+    btn.textContent = '全部版本';
+    btn.classList.remove('pv-active');
+  } else {
+    btn.textContent = active.map(p => p.label).join(', ') + ' 已筛选';
+    btn.classList.add('pv-active');
+  }
+}
+
+function getPvFilters() {
+  // 返回格式: { params: { aurix_ver, ..., show_parts }, activeParts: [{key,label}] }
+  const params = {};
+  const activeParts = [];
+  PV_PARTS.forEach(p => {
+    const vals = MultiSelect.getValues(pvMsInstances[p.key]);
+    if (vals && vals.length > 0) {
+      params[`${p.key}_ver`] = vals.join(',');
+      activeParts.push(p);
+    }
+  });
+  if (activeParts.length > 0) {
+    params.show_parts = activeParts.map(p => p.key).join(',');
+  }
+  return { params, activeParts };
+}
+
+function getFilters() {
+  let sd = document.getElementById('qStartDate').value;
+  let st = document.getElementById('qStartTime').value || '00:00';
+  let ed = document.getElementById('qEndDate').value;
+  let et = document.getElementById('qEndTime').value || '23:59';
+  if (!sd || !ed) return null;
+  if (sd > ed) { [sd, ed] = [ed, sd]; [st, et] = [et, st]; document.getElementById('qStartDate').value = sd; document.getElementById('qEndDate').value = ed; }
+  if (ed > todayStr()) { ed = todayStr(); document.getElementById('qEndDate').value = ed; }
+  // 强制最长 180 天
+  if ((new Date(ed) - new Date(sd)) / 86400000 > Q_MAX_DAYS) {
+    sd = fmtDate(new Date(new Date(ed) - Q_MAX_DAYS * 86400000));
+    document.getElementById('qStartDate').value = sd;
+  }
+  const parks = MultiSelect.getValues(qParkMs);
+  const sups  = MultiSelect.getValues(qSupplierMs);
+  const mods  = MultiSelect.getValues(qModuleMs);
+  const vers  = MultiSelect.getValues(qVersionMs);
+  const { params: pvParams } = getPvFilters();
+  return {
+    start: `${sd} ${st}:00`,
+    end:   `${ed} ${et}:59`,
+    park:     parks ? parks.join(',') : null,
+    supplier: sups  ? sups.join(',')  : null,
+    module:   mods  ? mods.join(',')  : null,
+    version:  vers  ? vers.join(',')  : null,
+    name:    document.getElementById('qName').value.trim() || null,
+    code:    document.getElementById('qCode').value.trim() || null,
+    // raw_vin 有值时走精确匹配，不再叠加 vin_id 模糊搜索（两者同时存在会 AND 出 0 结果）
+    vin:     qRawVin ? null : (document.getElementById('qVin').value.trim() || null),
+    raw_vin: qRawVin || null,
+    page_size: parseInt(document.getElementById('qPageSize').value, 10),
+    ...pvParams,
+  };
+}
+
+// ── 多曲线对比 ──
+// 默认对比区间：上周同期（相对当前主线时间段前移 7 天；无主线时用今日前推）
+function cmpDefaultRange() {
+  const base = new Date();
+  const end = new Date(base); end.setDate(base.getDate() - 7);
+  const start = new Date(end); start.setDate(end.getDate() - 6);
+  return { start: fmtDate(start), end: fmtDate(end) };
+}
+
+// 把筛选参数对象转成简短可读的标签
+function _filtersToLabel(f) {
+  const parts = [];
+  const s = (f.start || '').slice(0,10), e = (f.end || '').slice(0,10);
+  if (s || e) parts.push(`${s}~${e}`);
+  if (f.park)     parts.push(`园区:${f.park.split(',').slice(0,2).join(',')}`);
+  if (f.module)   parts.push(`模块:${f.module.split(',').slice(0,2).join(',')}`);
+  if (f.vin)      parts.push(`车辆:${f.vin}`);
+  if (f.raw_vin)  parts.push(`VIN:${f.raw_vin}`);
+  if (f.name)     parts.push(`故障:${f.name}`);
+  if (f.code)     parts.push(`码:${f.code}`);
+  return parts.join(' ') || '无筛选';
+}
+
+// 生成 tooltip 显示的完整筛选条件描述
+function _filtersToTooltip(f) {
+  const lines = [];
+  if (f.start || f.end) lines.push(`时间：${(f.start||'').slice(0,10)} ~ ${(f.end||'').slice(0,10)}`);
+  if (f.park)     lines.push(`园区：${f.park}`);
+  if (f.supplier) lines.push(`供应商：${f.supplier}`);
+  if (f.module)   lines.push(`模块：${f.module}`);
+  if (f.version)  lines.push(`AD版本：${f.version}`);
+  if (f.vin)      lines.push(`车辆ID：${f.vin}`);
+  if (f.raw_vin)  lines.push(`VIN：${f.raw_vin}`);
+  if (f.name)     lines.push(`故障名称：${f.name}`);
+  if (f.code)     lines.push(`故障码：${f.code}`);
+  // 部件版本
+  const pvParts = ['aurix','mcu','bcu','vcu','aeb','ehb','epb','eps'];
+  pvParts.forEach(k => { if (f[`${k}_ver`]) lines.push(`${k.toUpperCase()}版本：${f[`${k}_ver`]}`); });
+  return lines.length ? lines.join('\n') : '无筛选条件';
+}
+
+function renderCmpList() {
+  // 渲染主线条目（色块可点击切换显隐）
+  const mainEl = document.getElementById('cmpLegendMain');
+  if (mainEl && qLastFilters) {
+    const mainLabel = cmpMainLabel(qLastFilters);
+    mainEl.className = 'cmp-legend-item cmp-legend-main' + (qHiddenLines[mainLabel] ? ' cmp-legend-hidden' : '');
+    mainEl.innerHTML = `
+      <span class="cmp-legend-dot" data-toggle="${esc(mainLabel)}" style="background:${COMPARE_COLORS[0]}" title="点击显示/隐藏此线"></span>
+      <span class="cmp-legend-label" title="${esc(mainLabel)}">${esc(mainLabel)}</span>`;
+  }
+
+  const box = document.getElementById('cmpLegendList');
+  if (!box) return;
+
+  box.innerHTML = qCompareLines.map((c, i) => {
+    const isEditing = qEditingLineIdx === i;
+    const isHidden  = !!qHiddenLines[c.label];
+    return `<div class="cmp-legend-item${isEditing ? ' cmp-legend-active' : ''}${isHidden ? ' cmp-legend-hidden' : ''}" data-idx="${i}" title="${esc(_filtersToTooltip(c))}">
+      <span class="cmp-dot-wrap" style="display:flex;flex-direction:column;align-items:center;gap:1px;flex-shrink:0">
+        <span class="cmp-legend-dot" data-toggle="${esc(c.label)}" style="background:${c.color}" title="点击显示/隐藏此线"></span>
+        <span style="font-size:9px;color:var(--text-dim);line-height:1;pointer-events:none">${i + 1}</span>
+      </span>
+      <span class="cmp-legend-label" data-label="${i}">${esc(c.label)}</span>
+      <span class="cmp-legend-del" data-del="${i}">×</span>
+    </div>`;
+  }).join('');
+
+  // 单击 label → 回填筛选条件并进入编辑模式
+  // 双击 label → 进入重命名（inline input）
+  box.querySelectorAll('.cmp-legend-label[data-label]').forEach(el => {
+    let clickTimer = null;
+
+    el.addEventListener('click', e => {
+      e.stopPropagation();
+      // 用 250ms 延迟区分单击与双击
+      if (clickTimer) return;  // 双击第二次 click 到来时 timer 已存在，直接忽略
+      clickTimer = setTimeout(() => {
+        clickTimer = null;
+        const idx = parseInt(el.getAttribute('data-label'), 10);
+        _editLine(idx);  // 单击：回填筛选条件进入编辑模式
+      }, 250);
+    });
+
+    el.addEventListener('dblclick', e => {
+      e.stopPropagation();
+      if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; }  // 取消单击逻辑
+      const idx = parseInt(el.getAttribute('data-label'), 10);
+      const c = qCompareLines[idx];
+      if (!c) return;
+      const input = document.createElement('input');
+      input.value = c.label;
+      el.replaceWith(input);
+      input.focus();
+      input.select();
+      const commit = () => {
+        const newLabel = input.value.trim() || c.label;
+        c.label = newLabel;
+        renderCmpList();
+        if (qLastFilters) loadQTrend(qLastFilters);
+      };
+      input.addEventListener('blur', commit);
+      input.addEventListener('keydown', e2 => {
+        if (e2.key === 'Enter') { input.blur(); }
+        if (e2.key === 'Escape') { renderCmpList(); }
+      });
+    });
+  });
+
+  // 点击色块（dot）→ 切换该线显示/隐藏（主线 + 对比线通用）
+  document.querySelectorAll('#cmpLegendPanel .cmp-legend-dot[data-toggle]').forEach(dot => {
+    dot.addEventListener('click', e => {
+      e.stopPropagation();
+      const label = dot.getAttribute('data-toggle');
+      if (qHiddenLines[label]) delete qHiddenLines[label];
+      else qHiddenLines[label] = true;
+      // 重新渲染 series（opacity 由 qHiddenLines 决定），不依赖 legend 机制
+      if (qTrendChart && qLastSeriesList.length) {
+        renderQTrend(qLastSeriesList);
+      }
+      renderCmpList();  // 刷新图例栏的划线/置灰样式
+    });
+  });
+
+  // 点击 × 删除
+  box.querySelectorAll('.cmp-legend-del').forEach(el => {
+    el.addEventListener('click', e => {
+      e.stopPropagation();
+      const idx = parseInt(el.getAttribute('data-del'), 10);
+      const removed = qCompareLines[idx];
+      if (removed) delete qHiddenLines[removed.label];  // 清理该线的隐藏状态
+      if (qEditingLineIdx === idx) {
+        qEditingLineIdx = null;
+        _updateAddLineBtn();
+      } else if (qEditingLineIdx !== null && qEditingLineIdx > idx) {
+        qEditingLineIdx--;
+        _updateAddLineBtn();
+      }
+      qCompareLines.splice(idx, 1);
+      renderCmpList();
+      if (qLastFilters) loadQTrend(qLastFilters);
+    });
+  });
+}
+
+// 把图线参数回填到筛选控件，进入编辑模式
+function _editLine(idx) {
+  const c = qCompareLines[idx];
+  if (!c) return;
+  qEditingLineIdx = idx;
+
+  // 回填时间
+  document.getElementById('qStartDate').value = (c.start || '').slice(0,10);
+  document.getElementById('qStartTime').value = (c.start || '').slice(11,16) || '00:00';
+  document.getElementById('qEndDate').value   = (c.end || '').slice(0,10);
+  document.getElementById('qEndTime').value   = (c.end || '').slice(11,16) || '23:59';
+
+  // 回填文本输入框
+  document.getElementById('qName').value = c.name || '';
+  document.getElementById('qCode').value = c.code || '';
+  document.getElementById('qVin').value  = c.raw_vin || c.vin || '';
+  qRawVin = c.raw_vin || null;
+
+  // 回填多选框
+  MultiSelect.clearSelected(qParkMs);
+  MultiSelect.clearSelected(qSupplierMs);
+  MultiSelect.clearSelected(qModuleMs);
+  MultiSelect.clearSelected(qVersionMs);
+  if (c.park)     MultiSelect.setSelected(qParkMs,     c.park.split(','));
+  if (c.supplier) MultiSelect.setSelected(qSupplierMs, c.supplier.split(','));
+  if (c.module)   MultiSelect.setSelected(qModuleMs,   c.module.split(','));
+  if (c.version)  MultiSelect.setSelected(qVersionMs,  c.version.split(','));
+
+  // 回填部件版本
+  PV_PARTS.forEach(p => {
+    MultiSelect.clearSelected(pvMsInstances[p.key]);
+    if (c[`${p.key}_ver`]) MultiSelect.setSelected(pvMsInstances[p.key], c[`${p.key}_ver`].split(','));
+  });
+  updatePvBtn();
+
+  _updateAddLineBtn();
+  renderCmpList();
+}
+
+// 更新"添加图线"按钮文字（新增/编辑）
+function _updateAddLineBtn() {
+  const btn = document.getElementById('btnAddLine');
+  if (!btn) return;
+  if (qEditingLineIdx !== null) {
+    btn.textContent = `把改动应用到图线${qEditingLineIdx + 1}`;
+    btn.style.background = COMPARE_COLORS[(qEditingLineIdx + 1) % COMPARE_COLORS.length];
+  } else {
+    btn.textContent = '添加图线';
+    btn.style.background = 'var(--accent)';
+  }
+}
+
+function updateCmpAddState() {
+  // 已由 _updateAddLineBtn() 和 renderCmpList() 接管，保留空函数防止调用报错
+}
+
+function initCompareWidget() {
+  const btn = document.getElementById('btnAddLine');
+  if (!btn) return;
+
+  btn.addEventListener('click', () => {
+    const f = getFilters();
+    if (!f) { alert('请先选择开始和结束时间'); return; }
+
+    // 从当前筛选参数提取部件版本
+    const pvExtra = {};
+    PV_PARTS.forEach(p => {
+      const vals = MultiSelect.getValues(pvMsInstances[p.key]);
+      if (vals && vals.length) pvExtra[`${p.key}_ver`] = vals.join(',');
+    });
+
+    const lineData = {
+      start: f.start, end: f.end,
+      park: f.park || null, supplier: f.supplier || null,
+      module: f.module || null, version: f.version || null,
+      vin: f.vin || null, raw_vin: f.raw_vin || null,
+      name: f.name || null, code: f.code || null,
+      ...pvExtra,
+    };
+
+    if (qEditingLineIdx !== null) {
+      // 编辑模式：覆盖已有图线，保留颜色
+      lineData.color = qCompareLines[qEditingLineIdx].color;
+      lineData.label = _filtersToLabel(lineData);
+      qCompareLines[qEditingLineIdx] = lineData;
+      qEditingLineIdx = null;
+    } else {
+      // 新增模式
+      if (qCompareLines.length >= MAX_COMPARE_LINES) {
+        alert(`最多添加 ${MAX_COMPARE_LINES} 条图线`); return;
+      }
+      lineData.color = COMPARE_COLORS[(qCompareLines.length + 1) % COMPARE_COLORS.length];
+      lineData.label = _filtersToLabel(lineData);
+      qCompareLines.push(lineData);
+    }
+
+    _updateAddLineBtn();
+    renderCmpList();
+    if (!qLastFilters) {
+      document.getElementById('resultInfo').textContent = '⚠️ 图线已添加，请执行查询后趋势图将显示';
+      document.getElementById('resultInfo').style.color = '#ffa726';
+    } else {
+      document.getElementById('qTrendBox').style.display = '';
+      if (!qTrendChart) initQTrendChart();
+      loadQTrend(qLastFilters);
+    }
+  });
+}
+
+function renderTable(data, activeParts) {
+  activeParts = activeParts || [];
+  qTotal = data.total || 0;
+  qPage  = data.page  || 1;
+  const size    = data.page_size || 1000;
+  const rows    = data.rows || [];
+  const showing = rows.length;
+  const offset  = (qPage - 1) * size;
+  const tbody   = document.getElementById('tableBody');
+
+  // 重新生成表头
+  const thead = document.querySelector('.data-table thead tr');
+  const baseHeaders = ['#', '报错时间', '车辆ID', '车辆VIN', '故障模块', '故障名称', '故障码', '供应商/车型', '处理方案'];
+  const verHeaders = activeParts.map(p => p.label + '版本');
+  thead.innerHTML = [...baseHeaders, ...verHeaders].map(h => `<th>${h}</th>`).join('');
+  const totalCols = baseHeaders.length + verHeaders.length;
+
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="${totalCols}" class="empty-tip">当前条件下无记录</td></tr>`;
+  } else {
+    tbody.innerHTML = rows.map((r, i) => {
+      const verCells = activeParts.map(p => `<td>${esc(r[p.key + '_ver'] || '')}</td>`).join('');
+      return `<tr>
+        <td style="color:var(--text-dim)">${offset + i + 1}</td>
+        <td>${esc(r.date_time)}</td>
+        <td>${esc(r.vin_id)}</td>
+        <td>${esc(r.vin)}</td>
+        <td>${esc(r.fault_module)}</td>
+        <td>${esc(r.breakdown_name)}</td>
+        <td>${esc(r.breakdown_code)}</td>
+        <td>${esc(r.supplier_name)}</td>
+        <td class="wrap">${esc(r.solution)}</td>
+        ${verCells}
+      </tr>`;
+    }).join('');
+  }
+  const totalPages = Math.max(1, Math.ceil(Math.min(qTotal, 100000) / size));
+  document.getElementById('resultInfo').textContent = `满足条件 ${qTotal.toLocaleString()} 条，显示第 ${offset+1}–${offset+showing} 条`;
+  document.getElementById('pageIndicator').textContent = `${qPage} / ${totalPages}`;
+  document.getElementById('btnPrev').disabled = qPage <= 1;
+  document.getElementById('btnNext').disabled = qPage >= totalPages;
+}
+
+async function doSearch(page, isPaging) {
+  if (_searchInFlight) return;
+  if (!isPaging) {
+    // 新查询：读取表单、验证、节流检查，然后保存参数
+    const f = getFilters();
+    if (!f) { document.getElementById('resultInfo').textContent = '⚠️ 请先选择开始和结束时间'; document.getElementById('resultInfo').style.color='#ef5350'; return; }
+    const now = Date.now();
+    const elapsed = now - qLastSearchTime;
+    if (elapsed < Q_SEARCH_INTERVAL) {
+      const remain = Math.ceil((Q_SEARCH_INTERVAL - elapsed) / 1000);
+      document.getElementById('resultInfo').textContent = `⏳ 查询过于频繁，请等待 ${remain} 秒后再发起新查询（翻页不受限制）`;
+      document.getElementById('resultInfo').style.color = '#ffa726';
+      return;
+    }
+    qLastSearchTime = now;
+    document.getElementById('resultInfo').style.color = '';
+    // 新查询时退出编辑模式，避免按钮语义与当前操作混淆
+    if (qEditingLineIdx !== null) {
+      qEditingLineIdx = null;
+      _updateAddLineBtn();
+    }
+    updatePvBtn();
+    const pvResult = getPvFilters();
+    qLastFilters = { ...f, ...pvResult.params };
+    qLastActiveParts = pvResult.activeParts;
+    // 显示趋势图并加载
+    document.getElementById('qTrendBox').style.display = '';
+    if (!qTrendChart) initQTrendChart();
+    loadQTrend(f);
+  }
+  // 翻页模式：直接用 qLastFilters，跳过表单读取（避免控件未加载导致参数丢失）
+  if (!qLastFilters) { document.getElementById('resultInfo').textContent = '⚠️ 请先执行一次查询'; return; }
+  _searchInFlight = true;
+  document.getElementById('btnPrev').disabled = true;
+  document.getElementById('btnNext').disabled = true;
+  const currentFilters = qLastFilters;
+  // 单车查询时加载版本信息，否则隐藏
+  if (qRawVin) {
+    loadVehicleVersions(qRawVin, currentFilters.start, currentFilters.end);
+  } else {
+    hideVehicleVersionBox();
+  }
+  const currentActiveParts = qLastActiveParts;
+  const totalCols = BASE_COL_COUNT + currentActiveParts.length;
+  qPage = page || qPage;
+  document.getElementById('tableBody').innerHTML = `<tr><td colspan="${totalCols}" class="empty-tip">加载中...</td></tr>`;
+  try {
+    const data = await api.records({ ...currentFilters, page: qPage });
+    renderTable(data, currentActiveParts);
+  } catch(e) {
+    // 显示失败提示，点击可重试
+    document.getElementById('tableBody').innerHTML = `
+      <tr><td colspan="${totalCols}" class="empty-tip" style="cursor:pointer;color:#ef5350"
+          onclick="doSearch(${qPage}, ${!!isPaging})">
+        查询失败，点击此处重试
+      </td></tr>`;
+  } finally {
+    _searchInFlight = false;
+    // 注意：btnPrev/btnNext 的 disabled 状态由 renderTable 内部根据数据重新设置，这里不需要额外恢复
+  }
+}
+
+function doExport() {
+  const f = getFilters();
+  if (!f) { document.getElementById('resultInfo').textContent = '⚠️ 请先选择开始和结束时间'; document.getElementById('resultInfo').style.color='#ef5350'; return; }
+  // 节流：与搜索共享 5 秒窗口，防止短时高频请求
+  const now = Date.now();
+  if (qLastSearchTime && now - qLastSearchTime < Q_SEARCH_INTERVAL) {
+    const wait = Math.ceil((Q_SEARCH_INTERVAL - (now - qLastSearchTime)) / 1000);
+    alert(`查询过于频繁，请等待 ${wait} 秒`);
+    return;
+  }
+  qLastSearchTime = now;  // 共享搜索节流窗口
+  const { params: pvParams } = getPvFilters();
+  const p = Object.fromEntries(Object.entries({
+    start: f.start, end: f.end, park: f.park, supplier: f.supplier,
+    module: f.module, version: f.version, name: f.name, code: f.code,
+    vin: f.vin, raw_vin: f.raw_vin,
+    ...pvParams,
+  }).filter(([,v]) => v));
+  // 导出前先确认登录态：401 时跳登录，避免 window.open 拿到 401 JSON 后浏览器把 JSON 当文本显示
+  fetch('/auth/me', { credentials: 'include' }).then(r => {
+    if (r.status === 401) { location.href = '/login'; return; }
+    window.open('/api/export/records?' + new URLSearchParams(p), '_blank');
+  }).catch(() => {
+    // F-01: fetch 网络异常时，节流时间已被消耗会锁住后续 5 秒搜索/导出，这里清零释放
+    qLastSearchTime = 0;
+    document.getElementById('resultInfo').textContent = '⚠️ 网络异常，导出失败，请稍后重试（搜索节流已重置，可立即重试）';
+    document.getElementById('resultInfo').style.color = '#ef5350';
+  });
+}
+
+function hideVehicleVersionBox() {
+  document.getElementById('vehicleVersionBox').style.display = 'none';
+}
+
+function hideVehicleProfileBox() {
+  document.getElementById('vehicleProfileBox').style.display = 'none';
+}
+
+async function loadVehicleProfile() {
+  const raw = document.getElementById('qVin').value.trim();
+  if (!raw) { alert('请先输入车辆ID'); return; }
+  // 检查是否含逗号（多车）
+  const ids = raw.split(',').map(s => s.trim()).filter(Boolean);
+  if (ids.length > 1) { alert('单次只支持查询一份车辆档案'); return; }
+  const vin_id = ids[0];
+  if (vin_id.length < 4) { alert('请输入至少 4 位的车辆ID'); return; }
+
+  const box = document.getElementById('vehicleProfileBox');
+  const stats = document.getElementById('vpStats');
+  const parts = document.getElementById('vpParts');
+  box.style.display = '';
+  document.getElementById('vpVinId').textContent = vin_id;
+  document.getElementById('vpRealVin').textContent = '';
+  stats.innerHTML = '<span style="color:var(--text-dim);font-size:11px">加载中...</span>';
+  parts.innerHTML = '';
+
+  try {
+    const d = await api.vehicleProfile(vin_id);
+    if (!d || d.found === false) {
+      stats.innerHTML = `<span style="color:#ef5350;font-size:12px">${esc(d && d.msg || '未找到该车辆')}</span>`;
+      return;
+    }
+    document.getElementById('vpRealVin').textContent = 'VIN: ' + esc(d.real_vin);
+    // 4 个统计卡
+    const rateStr = d.rate != null ? d.rate.toFixed(4) : '—';
+    stats.innerHTML = `
+      <div class="vp-stat">
+        <span class="vp-stat-label">所属园区</span>
+        <span class="vp-stat-value" style="font-size:14px">${esc(d.park_name || '未知')}</span>
+      </div>
+      <div class="vp-stat">
+        <span class="vp-stat-label">近7日运行里程</span>
+        <span class="vp-stat-value">${d.km.toLocaleString()}<span class="vp-stat-unit">km</span></span>
+      </div>
+      <div class="vp-stat">
+        <span class="vp-stat-label">近7日报错数量</span>
+        <span class="vp-stat-value">${d.fault_cnt.toLocaleString()}<span class="vp-stat-unit">次</span></span>
+      </div>
+      <div class="vp-stat">
+        <span class="vp-stat-label">近7日报错率</span>
+        <span class="vp-stat-value">${rateStr}<span class="vp-stat-unit">个/km</span></span>
+      </div>
+    `;
+    // 部件徽章（含 hover 提示前一版本）
+    const PART_LABELS = { aurix:'Aurix', mcu:'MCU', bcu:'BCU', vcu:'VCU', aeb:'AEB', ehb:'EHB', epb:'EPB', eps:'EPS' };
+    parts.innerHTML = Object.entries(PART_LABELS).map(([k, label]) => {
+      const p = d.parts[k] || {};
+      const cur = p.current || '';
+      let tip = '';
+      if (cur && p.previous) tip = `上一版本：${p.previous} (${p.previous_dt})\n当前更新于：${p.current_dt}`;
+      else if (cur && p.current_dt) tip = `首次记录：${p.current_dt}`;
+      else tip = '暂无版本记录';
+      // 用 &#10; 编码换行符，配合 CSS white-space:pre 让 tooltip 显示多行
+      const tipAttr = esc(tip).replace(/\n/g, '&#10;');
+      return `<span class="vp-part-badge" data-tip="${tipAttr}">
+        <span class="vp-part-name">${esc(label)}</span>${
+          cur ? esc(cur) : '<span class="vp-part-empty">—</span>'
+        }</span>`;
+    }).join('');
+  } catch(e) {
+    stats.innerHTML = '<span style="color:#ef5350;font-size:11px">查询失败</span>';
+  }
+}
+
+async function loadVehicleVersions(vin, start, end) {
+  const box = document.getElementById('vehicleVersionBox');
+  const label = document.getElementById('vvVehicleLabel');
+  const currentEl = document.getElementById('vvCurrent');
+  const historyEl = document.getElementById('vvHistory');
+  const timelineEl = document.getElementById('vvTimeline');
+
+  box.style.display = '';
+  label.textContent = '车辆版本信息 — ' + esc(vin);
+  currentEl.innerHTML = '<span style="font-size:11px;color:var(--text-dim)">加载中...</span>';
+  historyEl.style.display = 'none';
+
+  try {
+    const d = await api.vehicleVersions(vin, start, end);
+    if (!d) { currentEl.innerHTML = '<span style="color:#ef5350;font-size:11px">加载失败</span>'; return; }
+
+    const { current, history } = d;
+    const PART_ORDER = [
+      ['aurix','Aurix'], ['mcu','MCU'], ['bcu','BCU'], ['vcu','VCU'],
+      ['aeb','AEB'],    ['ehb','EHB'], ['epb','EPB'], ['eps','EPS'],
+      ['ad','AD系统'],  ['vci','VCI App'],
+    ];
+    // 当前版本徽章
+    currentEl.innerHTML = PART_ORDER.map(([k, label]) => {
+      const val = current[k + '_ver'] || current[k] || '';
+      return `<span class="vv-badge"><span class="vv-part">${esc(label)}</span>${
+        val ? `<span class="vv-val">${esc(val)}</span>` : '<span class="vv-empty">—</span>'
+      }</span>`;
+    }).join('');
+
+    // 版本更新记录
+    if (history && history.length > 0) {
+      timelineEl.innerHTML = history.map(entry => {
+        const changes = entry.changes.map(c => {
+          const from = c.from ? `<span class="vv-change-from">${esc(c.from)}</span>` : '';
+          return `<span class="vv-change-item"><b>${esc(c.part)}</b> ${from}<span class="vv-change-to">${esc(c.to || '—')}</span></span>`;
+        }).join('');
+        return `<div class="vv-entry"><span class="vv-dt">${esc(entry.dt)}</span><span class="vv-changes">${changes}</span></div>`;
+      }).join('');
+      historyEl.style.display = '';
+    } else {
+      historyEl.style.display = 'none';
+    }
+  } catch(e) {
+    currentEl.innerHTML = '<span style="color:#ef5350;font-size:11px">加载失败</span>';
+  }
+}
+
+function doReset() {
+  const today = new Date();
+  const last7 = new Date(today); last7.setDate(today.getDate() - 6);
+  document.getElementById('qStartDate').value = fmtDate(last7);
+  document.getElementById('qEndDate').value   = fmtDate(today);
+  document.getElementById('qStartTime').value = '00:00';
+  document.getElementById('qEndTime').value   = '23:59';
+  document.getElementById('qName').value = '';
+  document.getElementById('qCode').value = '';
+  document.getElementById('qVin').value  = '';
+  qRawVin         = null;
+  hideVehicleVersionBox();
+  hideVehicleProfileBox();
+  qLastFilters    = null;   // 重置后翻页不应复用旧参数
+  qLastActiveParts = [];
+  qCompareLines   = [];     // 清空多曲线对比
+  qEditingLineIdx = null;
+  qHiddenLines    = {};     // 清空图线隐藏状态
+  renderCmpList();
+  _updateAddLineBtn();
+  MultiSelect.clearSelected(qParkMs);
+  MultiSelect.clearSelected(qSupplierMs);
+  MultiSelect.clearSelected(qModuleMs);
+  MultiSelect.clearSelected(qVersionMs);
+  PV_PARTS.forEach(p => MultiSelect.clearSelected(pvMsInstances[p.key]));
+  updatePvBtn();
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+  // 主题：最先执行，避免 await 期间按钮图标错误或主题闪变
+  function applyTheme(t) {
+    document.documentElement.setAttribute('data-theme', t);
+    document.body.setAttribute('data-theme', t);
+    localStorage.setItem('theme', t);
+    const btn = document.getElementById('themeSwitch');
+    btn.textContent = t === 'dark' ? '🌙' : '☀️';
+    btn.title = t === 'dark' ? '切换到浅色模式' : '切换到深色模式';
+  }
+  applyTheme(localStorage.getItem('theme') || 'dark');
+  document.getElementById('themeSwitch').addEventListener('click', () => {
+    applyTheme((document.body.getAttribute('data-theme') || 'dark') === 'dark' ? 'light' : 'dark');
+    // 主题切换后重建图表实例
+    if (qTrendChart && document.getElementById('qTrendBox').style.display !== 'none') {
+      initQTrendChart();
+      if (qLastFilters) loadQTrend(qLastFilters);
+    }
+  });
+
+  const today = new Date();
+  const last7 = new Date(today); last7.setDate(today.getDate() - 6);
+  document.getElementById('qStartDate').value = fmtDate(last7);
+  document.getElementById('qEndDate').value   = fmtDate(today);
+  document.querySelectorAll('input[type="date"]').forEach(el => el.max = todayStr());
+
+  qParkMs     = document.getElementById('qPark');
+  qSupplierMs = document.getElementById('qSupplier');
+  qModuleMs   = document.getElementById('qModule');
+  qVersionMs  = document.getElementById('qVersion');
+  MultiSelect.init(qParkMs, []);
+  MultiSelect.init(qSupplierMs, []);
+  MultiSelect.init(qModuleMs, ['CAN-Aurix','CAN-MCU','CAN-EHB','CAN-EPB','CAN-PCM','CAN-EPS','CAN-BCU']);
+  MultiSelect.init(qVersionMs, []);
+
+  // 查询页园区：输入关键字时触发服务端搜索
+  MultiSelect.setSearchCallback(qParkMs, async (q) => {
+    try { return await api.parksSearch(q); } catch(e) { return []; }
+  });
+
+  initPvWidget();
+  initCompareWidget();
+
+  // ── 按钮事件：最先注册，不依赖任何 await，进页面立即可用 ──
+  document.getElementById('btnSearch').onclick  = () => doSearch(1);
+  document.getElementById('btnVehicleProfile').onclick = loadVehicleProfile;
+  document.getElementById('btnExport').onclick  = doExport;
+  document.getElementById('btnReset').onclick   = () => {
+    doReset();
+    // 重置时隐藏趋势图
+    document.getElementById('qTrendBox').style.display = 'none';
+  };
+  // 粒度切换时重新加载趋势图
+  document.getElementById('qGranularity').onchange = () => {
+    if (qLastFilters) loadQTrend(qLastFilters);
+  };
+  document.getElementById('btnPrev').onclick    = () => { if (qPage > 1) doSearch(qPage - 1, true); };
+  document.getElementById('btnNext').onclick    = () => doSearch(qPage + 1, true);
+  document.getElementById('qPageSize').onchange = () => {
+    if (qLastFilters) {
+      qLastFilters.page_size = parseInt(document.getElementById('qPageSize').value, 10);
+      doSearch(1, true);
+    } else {
+      doSearch(1);
+    }
+  };
+  document.getElementById('qVin').addEventListener('keydown',  e => { if (e.key === 'Enter') doSearch(1); });
+  document.getElementById('qVin').addEventListener('input',    () => { qRawVin = null; });
+  document.getElementById('qCode').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(1); });
+  document.getElementById('qName').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(1); });
+
+  // initTip colspan 已在 HTML 中直接设为 BASE_COL_COUNT(9)，此处无需再改
+
+  // URL 参数解析（提前声明，供下方各 fetch then 回调在 setOptions 后立即预填选项）
+  const urlParams = new URLSearchParams(location.search);
+
+  // 加载部件版本列表（独立重试，不阻塞其他加载；复用 api.js 共享的 fetchWithRetry）
+  fetchWithRetry(() => api.partVersions()).then(pvData => {
+    if (!pvData) return;
+    PV_PARTS.forEach(p => {
+      if (pvData[p.key]) {
+        MultiSelect.setOptions(pvMsInstances[p.key], pvData[p.key]);
+        // 选项已填充，立即预填 URL 参数（auto 模式或直接访问 ?xxx_ver=…）
+        const pvVal = urlParams.get(`${p.key}_ver`);
+        if (pvVal) MultiSelect.setSelected(pvMsInstances[p.key], pvVal.split(','));
+      }
+    });
+  });
+
+  // 供应商、AD版本独立重试
+  fetchWithRetry(() => api.suppliers()).then(suppliers => {
+    if (suppliers) {
+      MultiSelect.setOptions(qSupplierMs, suppliers);
+      // 选项已填充，立即预填 URL 参数（auto 模式或直接访问 ?supplier=…）
+      if (urlParams.get('supplier')) MultiSelect.setSelected(qSupplierMs, urlParams.get('supplier').split(','));
+    }
+  });
+  fetchWithRetry(() => api.versions()).then(vers => {
+    if (!vers) return;
+    const labels = Array.isArray(vers) && typeof vers[0] === 'object' ? vers.map(v => v.version) : vers;
+    MultiSelect.setOptions(qVersionMs, labels);
+  });
+
+  if (urlParams.get('auto')) {
+    // ── auto 模式（从主页图表点击跳转）：立即构建参数并查询，不等任何异步加载 ──
+    // 园区/版本列表仅影响 UI 展示，查询本身直接用 URL 参数，无需等待
+    function _autoParseTime(s, defaultTime) {
+      if (!s) return null;
+      const date = s.slice(0, 10);
+      const time = s.length > 10 ? s.slice(11, 16) : defaultTime;
+      const sec  = defaultTime === '00:00' ? '00' : '59';
+      return `${date} ${time}:${sec}`;
+    }
+    const rawVinUrl = urlParams.get('raw_vin') || null;
+    qRawVin = rawVinUrl;
+    const pvFromUrl = {};
+    PV_PARTS.forEach(pp => {
+      const val = urlParams.get(`${pp.key}_ver`);
+      if (val) pvFromUrl[`${pp.key}_ver`] = val;
+    });
+    qLastFilters = {
+      start:    _autoParseTime(urlParams.get('start'), '00:00'),
+      end:      _autoParseTime(urlParams.get('end'),   '23:59'),
+      park:     urlParams.get('park')     || null,
+      supplier: urlParams.get('supplier') || null,
+      module:   urlParams.get('module')   || null,
+      version:  urlParams.get('version')  || null,
+      name:     urlParams.get('name')     || null,
+      code:     urlParams.get('code')     || null,
+      vin:      rawVinUrl ? null : (urlParams.get('vin') || null),
+      raw_vin:  rawVinUrl,
+      page_size: parseInt(document.getElementById('qPageSize').value, 10) || 1000,
+      ...pvFromUrl,
+    };
+    qLastActiveParts = [];
+
+    // 立即填入表单展示（不依赖 await，直接写 DOM）
+    if (urlParams.get('raw_vin')) {
+      document.getElementById('qVin').value = urlParams.get('raw_vin');
+    } else if (urlParams.get('vin')) {
+      document.getElementById('qVin').value = urlParams.get('vin');
+    }
+    if (urlParams.get('name'))   document.getElementById('qName').value = urlParams.get('name');
+    if (urlParams.get('code'))   document.getElementById('qCode').value = urlParams.get('code');
+    if (urlParams.get('start'))  document.getElementById('qStartDate').value = urlParams.get('start').slice(0,10);
+    if (urlParams.get('end'))    document.getElementById('qEndDate').value   = urlParams.get('end').slice(0,10);
+    if (urlParams.get('start') && urlParams.get('start').length > 10) document.getElementById('qStartTime').value = urlParams.get('start').slice(11,16);
+    if (urlParams.get('end')   && urlParams.get('end').length > 10)   document.getElementById('qEndTime').value   = urlParams.get('end').slice(11,16);
+    if (urlParams.get('module')) MultiSelect.setSelected(qModuleMs, urlParams.get('module').split(','));
+    if (urlParams.get('supplier')) MultiSelect.setSelected(qSupplierMs, urlParams.get('supplier').split(','));
+    PV_PARTS.forEach(p => {
+      const val = urlParams.get(`${p.key}_ver`);
+      if (val && pvMsInstances[p.key]) MultiSelect.setSelected(pvMsInstances[p.key], val.split(','));
+    });
+    updatePvBtn();
+
+    // 立即触发查询和趋势图（不等园区/版本列表）
+    document.getElementById('qTrendBox').style.display = '';
+    if (!qTrendChart) initQTrendChart();
+    loadQTrend(qLastFilters);
+    doSearch(1, true);
+
+    // 后台异步加载园区/版本列表（仅用于 UI 展示，不阻塞查询）
+    fetchWithRetry(() => api.parks()).then(parks => {
+      if (!parks) return;
+      MultiSelect.setOptions(qParkMs, parks);
+      if (urlParams.get('park')) MultiSelect.setSelected(qParkMs, urlParams.get('park').split(','));
+    });
+    fetchWithRetry(() => api.versions()).then(vers => {
+      if (!vers) return;
+      const labels = Array.isArray(vers) && typeof vers[0] === 'object' ? vers.map(v => v.version) : vers;
+      if (labels.length) MultiSelect.setOptions(qVersionMs, labels);
+      if (urlParams.get('version')) MultiSelect.setSelected(qVersionMs, urlParams.get('version').split(','));
+    });
+
+  } else {
+    // ── 普通模式：等待园区列表加载后再预填（保证选项存在才能 setSelected）──
+    const parks = await fetchWithRetry(() => api.parks());
+    if (parks) {
+      MultiSelect.setOptions(qParkMs, parks);
+      if (urlParams.get('park')) MultiSelect.setSelected(qParkMs, urlParams.get('park').split(','));
+    }
+
+    // URL 参数预填（手动直接访问 /query?xxx 时的场景）
+    if (urlParams.get('raw_vin')) {
+      qRawVin = urlParams.get('raw_vin');
+      document.getElementById('qVin').value = qRawVin;
+    } else if (urlParams.get('vin')) {
+      document.getElementById('qVin').value = urlParams.get('vin');
+    }
+    if (urlParams.get('name'))   document.getElementById('qName').value = urlParams.get('name');
+    if (urlParams.get('code'))   document.getElementById('qCode').value = urlParams.get('code');
+    if (urlParams.get('start'))  document.getElementById('qStartDate').value = urlParams.get('start').slice(0,10);
+    if (urlParams.get('end'))    document.getElementById('qEndDate').value   = urlParams.get('end').slice(0,10);
+    if (urlParams.get('start') && urlParams.get('start').length > 10) document.getElementById('qStartTime').value = urlParams.get('start').slice(11,16);
+    if (urlParams.get('end')   && urlParams.get('end').length > 10)   document.getElementById('qEndTime').value   = urlParams.get('end').slice(11,16);
+    if (urlParams.get('module')) {
+      await new Promise(r => setTimeout(r, 200));
+      MultiSelect.setSelected(qModuleMs, urlParams.get('module').split(','));
+    }
+    if (urlParams.get('supplier')) MultiSelect.setSelected(qSupplierMs, urlParams.get('supplier').split(','));
+    if (urlParams.get('version') && qVersionMs) {
+      const vers = await api.versions().catch(() => []);
+      const labels = Array.isArray(vers) && typeof vers[0] === 'object' ? vers.map(v => v.version) : vers;
+      if (labels.length) MultiSelect.setOptions(qVersionMs, labels);
+      MultiSelect.setSelected(qVersionMs, urlParams.get('version').split(','));
+    }
+    PV_PARTS.forEach(p => {
+      const val = urlParams.get(`${p.key}_ver`);
+      if (val && pvMsInstances[p.key]) MultiSelect.setSelected(pvMsInstances[p.key], val.split(','));
+    });
+    updatePvBtn();
+  }
+
+  // 登录状态
+  fetch('/auth/me', { credentials: 'include' })
+    .then(r => {
+      // must_change_password 用户：403 + X-Must-Change-Password 头 → 走强制改密弹窗，不跳 /login
+      // （admin.html 已对同样响应做拦截跳主页，query.html 此处再拦一次，避免落到 /auth/me 的 403 兜底又跳 /login）
+      if (r.status === 403 && r.headers.get('X-Must-Change-Password') === '1') {
+        const cached = localStorage.getItem('user');
+        if (cached && window.ChangePwd) {
+          try { ChangePwd.openForced(); return null; } catch (e) {}
+        }
+        // 无缓存用户或 ChangePwd 未就绪：fallback 跳登录页
+        location.href = '/login';
+        return null;
+      }
+      if (r.status === 401 || r.status === 403) { location.href = '/login'; return null; }
+      return r.json();
+    })
+    .then(d => {
+      if (!d) return;
+      if (d.code !== 0) { location.href = '/login'; return; }
+      if (d.data) {
+        document.getElementById('userInfo').textContent = d.data.username;
+        if (d.data.role !== 'admin') {
+          document.getElementById('btnChangePwd').style.display = '';
+        }
+        localStorage.setItem('user', JSON.stringify(d.data));
+        if (d.data.must_change_password) {
+          ChangePwd.openForced();
+        }
+      }
+    })
+    .catch(() => { location.href = '/login'; });
+  document.getElementById('btnChangePwd').onclick = () => ChangePwd.open();
+  document.getElementById('btnLogout').onclick = async () => {
+    await fetch('/auth/logout', { method: 'POST', credentials: 'include' });
+    localStorage.removeItem('user');
+    location.href = '/login';
+  };
+});
+
+/* ════════════════════════════════════════════════════════
+   批 8 阶段 B+C：左侧筛选栏折叠 / 展开（query.html 本地版）
+   不依赖 charts.js 的 _resizeAllCharts，独立 resize qTrendChart
+   ════════════════════════════════════════════════════════ */
+function toggleFilterPanel() {
+  const grid = document.getElementById('mainGrid');
+  const btn = document.getElementById('filterToggle');
+  if (!grid || !btn) return;
+  grid.classList.toggle('collapsed');
+  const collapsed = grid.classList.contains('collapsed');
+  btn.textContent = collapsed ? '❯' : '❮';
+  btn.title = collapsed ? '展开筛选栏' : '收起筛选栏';
+  // 折叠动画结束后触发 qTrendChart resize
+  setTimeout(() => { if (qTrendChart) { try { qTrendChart.resize(); } catch(e) {} } }, 300);
+}
+window.toggleFilterPanel = toggleFilterPanel;  // 暴露给 HTML onclick
+</script>
+</body>
+</html>

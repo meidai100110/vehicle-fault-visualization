@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>登录 - 车辆报错可视化</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=1788100000">
+  <script>(function(){var t=localStorage.getItem('theme')||'dark';document.documentElement.setAttribute('data-theme',t);})()</script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: "Microsoft YaHei", sans-serif; background: var(--bg-body); color: var(--text-primary); min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+    .login-box { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 40px 36px; width: 360px; box-shadow: 0 8px 32px rgba(0,0,0,0.4); }
+    .login-box h2 { text-align: center; color: var(--accent); margin-bottom: 28px; font-size: 20px; letter-spacing: 2px; }
+    .form-group { margin-bottom: 18px; }
+    .form-group label { display: block; font-size: 13px; color: var(--text-secondary); margin-bottom: 6px; }
+    .form-group input { width: 100%; padding: 10px 12px; background: var(--bg-input); border: 1px solid var(--border-input); border-radius: 6px; color: var(--text-primary); font-size: 14px; outline: none; }
+    .form-group input:focus { border-color: var(--accent); }
+    .login-btn { width: 100%; padding: 11px; background: var(--btn-primary); color: #fff; border: none; border-radius: 6px; font-size: 15px; cursor: pointer; margin-top: 8px; }
+    .login-btn:hover { background: var(--btn-primary-hover); }
+    .login-btn:disabled { background: var(--btn-disabled); cursor: not-allowed; }
+    .error-msg { color: var(--text-error); font-size: 13px; text-align: center; margin-top: 12px; min-height: 20px; }
+    .footer { text-align: center; margin-top: 20px; font-size: 11px; color: var(--text-dim); }
+  </style>
+</head>
+<body>
+  <div class="login-box">
+    <h2>车辆报错可视化平台</h2>
+    <div class="form-group">
+      <label>用户名</label>
+      <input type="text" id="username" placeholder="请输入用户名" autocomplete="username">
+    </div>
+    <div class="form-group">
+      <label>密码</label>
+      <input type="password" id="password" placeholder="请输入密码" autocomplete="current-password">
+    </div>
+    <button class="login-btn" id="btnLogin">登 录</button>
+    <div class="error-msg" id="errorMsg"></div>
+    <div class="footer">如忘记密码，请联系管理员重置</div>
+  </div>
+
+  <script>
+    const btnLogin = document.getElementById('btnLogin');
+    const errorMsg = document.getElementById('errorMsg');
+
+    function setLoading(loading) {
+      btnLogin.disabled = loading;
+      btnLogin.textContent = loading ? '登录中...' : '登 录';
+    }
+
+    async function doLogin() {
+      const username = document.getElementById('username').value.trim();
+      const password = document.getElementById('password').value;
+      if (!username || !password) { errorMsg.textContent = '请输入用户名和密码'; return; }
+      errorMsg.textContent = '';
+      setLoading(true);
+      try {
+        const res = await fetch('/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password }),
+          credentials: 'include',
+        });
+        const data = await res.json();
+        if (data.code === 0) {
+          localStorage.setItem('user', JSON.stringify(data.data));
+          window.location.href = '/';
+          return;
+        }
+        errorMsg.textContent = data.msg || '登录失败';
+      } catch (e) {
+        errorMsg.textContent = '网络错误，请重试';
+      }
+      setLoading(false);
+    }
+
+    btnLogin.onclick = doLogin;
+    document.getElementById('password').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+    document.getElementById('username').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('password').focus(); });
+  </script>
+</body>
+</html>

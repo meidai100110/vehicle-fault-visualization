@@ -1,0 +1,31 @@
+# 敏感配置（数据库密码）
+backend/.env
+
+# 用户数据库（含 WAL/SHM 侧车文件）
+backend/users.db*
+
+# Python 缓存
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+*.egg-info/
+
+# 日志
+*.log
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 备份
+backup/
+*.bak
+*.bak.*
+
+# 编辑器 / IDE
+.vscode/
+.idea/
+*.swp
+
+# pytest
+.pytest_cache/

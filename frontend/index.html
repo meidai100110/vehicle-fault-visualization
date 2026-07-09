@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>车辆报错信息可视化</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=1788700000">
+  <script>(function(){var t=localStorage.getItem('theme')||'dark';document.documentElement.setAttribute('data-theme',t);})()</script>
+</head>
+<body>
+
+<!-- ── 顶栏：标题 + 用户 ── -->
+<nav class="top-nav">
+  <h1>车辆报错信息可视化平台</h1>
+  <div class="nav-right">
+    <span id="userInfo" class="user-name"></span>
+    <a href="/admin" class="nav-link" id="btnAdmin" style="display:none">用户管理</a>
+    <button class="nav-btn" id="btnChangePwd" style="display:none;background:var(--btn-primary)">修改密码</button>
+    <button class="nav-btn" id="btnLogout">退出</button>
+    <button class="theme-switch" id="themeSwitch" title="切换主题">🌙</button>
+  </div>
+</nav>
+
+<!-- ── 主容器：左侧筛选栏 + 右侧内容区 ── -->
+<div class="main-grid" id="mainGrid">
+  <aside class="filter-panel">
+    <button class="filter-toggle" id="filterToggle" onclick="toggleFilterPanel()" title="收起筛选栏">❮</button>
+    <div class="collapsed-hint">筛 选 栏</div>
+    <div class="filter-panel-inner">
+      <div class="filter-group">
+        <label>开始日期</label>
+        <div style="display:flex;gap:4px">
+          <input type="date" id="startDate" style="flex:1;min-width:0">
+          <input type="time" id="startTime" value="00:00" style="width:82px;flex-shrink:0">
+        </div>
+      </div>
+      <div class="filter-group">
+        <label>结束日期</label>
+        <div style="display:flex;gap:4px">
+          <input type="date" id="endDate" style="flex:1;min-width:0">
+          <input type="time" id="endTime" value="23:59" style="width:82px;flex-shrink:0">
+        </div>
+      </div>
+      <div class="filter-group">
+        <label>快捷选择</label>
+        <div class="preset-group" id="presetGroup">
+          <button class="preset-btn" data-days="0">今天</button>
+          <button class="preset-btn active" data-days="2">近3天</button>
+          <button class="preset-btn" data-days="6">近7天</button>
+          <button class="preset-btn" data-days="29">近30天</button>
+        </div>
+      </div>
+      <div class="filter-divider"></div>
+      <div class="filter-group">
+        <label>园区</label>
+        <div class="multi-select" id="msFilterPark" data-placeholder="全部园区"></div>
+      </div>
+      <div class="filter-group">
+        <label>供应商/车型</label>
+        <div class="multi-select" id="msFilterSupplier" data-placeholder="全部"></div>
+      </div>
+      <div class="filter-group">
+        <label>故障模块</label>
+        <div class="multi-select" id="msFilterModule" data-placeholder="全部"></div>
+      </div>
+      <div class="filter-group">
+        <label>AD版本</label>
+        <div class="multi-select" id="msFilterVersion" data-placeholder="全部"></div>
+      </div>
+      <div class="filter-group">
+        <label>车辆ID (VIN_ID)</label>
+        <input type="text" id="filterVin" placeholder="车辆ID关键字，逗号分隔多个" autocomplete="off">
+      </div>
+      <div class="filter-group">
+        <label>部件版本</label>
+        <div class="pv-widget">
+          <button class="pv-btn" id="pvBtn" type="button">全部版本</button>
+          <div class="pv-panel" id="pvPanel"
+               onmouseenter="if(window._hideTimer){clearTimeout(window._hideTimer);window._hideTimer=null;}"
+               onmouseleave="if(window._hideTimer)clearTimeout(window._hideTimer)">
+            <div class="pv-row"><label>Aurix</label><div class="multi-select" id="msPvAurix" data-placeholder="全部"></div></div>
+            <div class="pv-row"><label>MCU</label><div class="multi-select" id="msPvMcu" data-placeholder="全部"></div></div>
+            <div class="pv-row"><label>BCU</label><div class="multi-select" id="msPvBcu" data-placeholder="全部"></div></div>
+            <div class="pv-row"><label>VCU</label><div class="multi-select" id="msPvVcu" data-placeholder="全部"></div></div>
+            <div class="pv-row"><label>AEB</label><div class="multi-select" id="msPvAeb" data-placeholder="全部"></div></div>
+            <div class="pv-row"><label>EHB</label><div class="multi-select" id="msPvEhb" data-placeholder="全部"></div></div>
+            <div class="pv-row"><label>EPB</label><div class="multi-select" id="msPvEpb" data-placeholder="全部"></div></div>
+            <div class="pv-row"><label>EPS</label><div class="multi-select" id="msPvEps" data-placeholder="全部"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="filter-divider"></div>
+      <div class="filter-actions">
+        <button class="btn btn-primary" id="btnQuery">查 询</button>
+        <button class="btn btn-success" id="btnRefresh">自动刷新</button>
+      </div>
+      <button class="btn btn-primary" style="width:100%;margin-top:4px;font-size:13px;padding:8px 0" onclick="goToQuery()">进入明细查询 →</button>
+    </div>
+  </aside>
+  <main class="content-area">
+    <!-- KPI 卡片行（4 个：总报错次数 / 涉及车辆数 / 故障模块数 / 总报错率） -->
+    <div class="kpi-row">
+      <div class="kpi-card total">
+        <div class="kpi-label"><span class="kpi-icon">Σ</span>总报错次数</div>
+        <div class="kpi-value" id="sumTotal">-</div>
+        <div class="kpi-hint" id="hintTotal"></div>
+      </div>
+      <div class="kpi-card vehicles">
+        <div class="kpi-label"><span class="kpi-icon">🚗</span>涉及车辆数</div>
+        <div class="kpi-value" id="sumVehicles">-</div>
+        <div class="kpi-hint" id="hintVehicles"></div>
+      </div>
+      <div class="kpi-card types">
+        <div class="kpi-label"><span class="kpi-icon">◈</span>故障模块数</div>
+        <div class="kpi-value" id="sumTypes">-</div>
+        <div class="kpi-hint" id="hintTypes"></div>
+      </div>
+      <div class="kpi-card rate">
+        <div class="kpi-label"><span class="kpi-icon">%</span>总报错率</div>
+        <div class="kpi-value" id="sumRate">-</div>
+        <div class="kpi-hint" id="hintRate"></div>
+      </div>
+    </div>
+    <!-- 热力条（原 heatmapBox，独立成行） -->
+    <div class="heatmap-bar" id="heatmapBox">
+      <div class="heatmap-header">
+        <span class="heatmap-title">近90天故障热力 <span id="heatmapStatus" style="color:var(--text-dim)"></span></span>
+        <div class="heatmap-mode">
+          <button id="heatmapBtnCount" class="active" onclick="setHeatmapMode('count')">报错数</button>
+          <button id="heatmapBtnRate" onclick="setHeatmapMode('rate')">报错率</button>
+        </div>
+      </div>
+      <div id="chartHeatmap"></div>
+    </div>
+    <!-- 图表网格（6 个 chart-box 保留原样，id 不动） -->
+    <div class="charts-grid">
+      <div class="chart-box">
+        <div class="chart-title">故障模块分布 <span class="chart-hint">（悬停查看故障码明细）</span></div>
+        <div class="chart-body" id="chartTypes"></div>
+      </div>
+      <div class="chart-box">
+        <div class="chart-title" style="display:flex;align-items:center;justify-content:space-between">
+          <span id="trendTitleText">报错趋势</span>
+          <select id="granularity" onchange="loadTrend()" style="font-size:11px;padding:2px 6px;background:var(--bg-input);border:1px solid var(--border-input);color:var(--text-secondary);border-radius:4px;cursor:pointer;font-family:inherit">
+            <option value="day">按天</option>
+            <option value="hour">按小时</option>
+          </select>
+        </div>
+        <div class="chart-body" id="chartTrend"></div>
+      </div>
+      <div class="chart-box">
+        <div class="chart-title">故障车辆 Top 10 <span class="chart-hint">（点击查明细）</span></div>
+        <div class="chart-body" id="chartVehicles"></div>
+      </div>
+      <div class="chart-box">
+        <div class="chart-title">高频故障名称 Top 10 <span class="chart-hint">（点击筛选）</span></div>
+        <div class="chart-body" id="chartCodes"></div>
+      </div>
+      <div class="chart-box">
+        <div class="chart-title">园区故障分布 Top 15 <span class="chart-hint">（点击筛选）</span></div>
+        <div class="chart-body" id="chartParks"></div>
+      </div>
+      <div class="chart-box">
+        <div class="chart-title">报错率 Top 10（个/km）</div>
+        <div class="chart-body" id="chartRate"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- ── 下钻浮窗 ── -->
+<div id="drilldownPanel" class="drilldown-panel" style="display:none"
+     onmouseenter="if(window._hideTimer){clearTimeout(window._hideTimer);window._hideTimer=null;}"
+     onmouseleave="hideDrilldownFloat()">
+  <div class="drilldown-header"><span id="drilldownTitle">故障码明细</span></div>
+  <div class="chart-body" id="chartBreakdown" style="height:240px"></div>
+</div>
+
+
+<div class="status-bar" id="statusBar">正在加载...</div>
+
+<script>window.REFRESH_INTERVAL = 300;</script>
+<script src="/static/lib/echarts.min.js"></script>
+<script>if(typeof echarts==='undefined'){var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js';document.head.appendChild(s);}</script>
+<script src="/static/js/api.js?v=1788700000"></script>
+<script src="/static/js/multiselect.js?v=1788300000"></script>
+<script src="/static/js/charts.js?v=1788700000"></script>
+<script src="/static/js/changepwd.js?v=1782700000"></script>
+<script>
+// 用服务端 /auth/me 验证登录状态
+fetch('/auth/me', { credentials: 'include' })
+  .then(r => {
+    // must_change_password 用户：403 + X-Must-Change-Password 头 → 走强制改密弹窗，不跳 /login
+    // （admin.html 已对同样响应做拦截跳主页，主页此处再拦一次，避免落到 /auth/me 的 403 兜底又跳 /login）
+    if (r.status === 403 && r.headers.get('X-Must-Change-Password') === '1') {
+      const cached = localStorage.getItem('user');
+      if (cached && window.ChangePwd) {
+        try { ChangePwd.openForced(); return null; } catch (e) {}
+      }
+      // 无缓存用户或 ChangePwd 未就绪：fallback 跳登录页
+      location.href = '/login';
+      return null;
+    }
+    if (r.status === 401 || r.status === 403) { location.href = '/login'; return null; }
+    return r.json();
+  })
+  .then(d => {
+    if (!d) return;
+    if (d.code !== 0) { location.href = '/login'; return; }
+    if (d.data) {
+      document.getElementById('userInfo').textContent = d.data.username;
+      if (d.data.role === 'admin') {
+        document.getElementById('btnAdmin').style.display = '';
+      } else {
+        document.getElementById('btnChangePwd').style.display = '';
+      }
+      localStorage.setItem('user', JSON.stringify(d.data));
+      // 首次登录强制修改密码
+      if (d.data.must_change_password) {
+        ChangePwd.openForced();
+      } else {
+        // F-V-02: 正常用户（无需改密）→ 显式触发图表加载
+        // charts.js 的 DOMContentLoaded 不再立即调 loadAll（避免 must_change_password 用户
+        // 在 /auth/me 返回前 loadAll 已发 7 个请求被中间件 403 拦截显示"加载失败"）。
+        // readyState 检查：若 /auth/me 极快返回（HTML 还在解析，DOMContentLoaded 未触发，
+        // charts.js 的 initCharts 还没跑），等 DOMContentLoaded 后再调 loadAll。
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', () => loadAll());
+        } else {
+          loadAll();
+        }
+      }
+    }
+  })
+  .catch(() => { location.href = '/login'; });
+document.getElementById('btnChangePwd').onclick = () => ChangePwd.open();
+document.getElementById('btnLogout').onclick = async () => {
+  await fetch('/auth/logout', { method: 'POST', credentials: 'include' });
+  localStorage.removeItem('user');
+  location.href = '/login';
+};
+</script>
+</body>
+</html>
