@@ -91,10 +91,20 @@ Cookie / Header / Query 三种 token 传递方式，首次登录强制改密。
 ├── frontend/
 │   ├── login.html / index.html / query.html / admin.html
 │   ├── css/  js/  lib/
-├── start.ps1                # Windows 一键启动脚本
-├── run.bat                  # Windows 双击入口
+├── deploy/                  # 部署辅助（install.sh、env 模板、空 users.db）
+├── docs/
+│   ├── DOCKER.md            # Docker 部署指南
+│   ├── features.md         # 详细功能与交互清单
+│   └── screenshots/         # 截图
+├── scripts/
+│   ├── run.bat              # Windows 双击入口
+│   └── start.ps1           # Windows 一键启动脚本
 ├── CHANGELOG.md
-├── 功能清单.md              # 详细功能与交互清单
+├── LICENSE                  # MIT
+├── .editorconfig            # 跨编辑器风格约定
+├── Dockerfile
+├── docker-compose.yml
+├── .gitignore / .dockerignore
 └── README.md
 ```
 
@@ -117,7 +127,7 @@ Cookie / Header / Query 三种 token 传递方式，首次登录强制改密。
      ```powershell
      python -m uvicorn app.main:app --host 0.0.0.0 --port 8888
      ```
-   - 或 Windows 直接双击 `run.bat`（会自动装依赖并启动）。
+   - 或 Windows 直接双击 `scripts/run.bat`（会自动装依赖并启动）。
 
 4. **访问**
    浏览器打开 `http://127.0.0.1:8888`，进入登录页。
@@ -150,13 +160,13 @@ Cookie / Header / Query 三种 token 传递方式，首次登录强制改密。
 - 镜像构建：见 `Dockerfile`（多阶段构建，python:3.12-slim）
 - 编排配置：见 `docker-compose.yml`（根目录，用于 `docker compose up -d --build`）
 - 部署辅助：见 `deploy/` 目录（含 install.sh 一键安装、env 模板、空 users.db）
-- 详细指南：见 `DOCKER.md`
+- 详细指南：见 `docs/DOCKER.md`
 
 配置通过环境变量 `FAULT_VIEW_*` 注入（或挂载 `~/.config/.env` 到容器 `/run/secrets/fault_view.env`）。
 
 ### 许可证
 
-License: TBD（暂未确定）。
+MIT License,详见 [LICENSE](./LICENSE)。
 
 ---
 
@@ -194,10 +204,20 @@ A web visualization platform for vehicle fault data. The backend reads a fault f
 ├── frontend/
 │   ├── login.html / index.html / query.html / admin.html
 │   ├── css/  js/  lib/
-├── start.ps1                # Windows one-click start script
-├── run.bat                  # Windows double-click entry
+├── deploy/                  # Deploy helpers (install.sh, env template, empty users.db)
+├── docs/
+│   ├── DOCKER.md            # Docker deployment guide
+│   ├── features.md         # Detailed feature & interaction list (Chinese)
+│   └── screenshots/         # Screenshots
+├── scripts/
+│   ├── run.bat              # Windows double-click entry
+│   └── start.ps1           # Windows one-click start script
 ├── CHANGELOG.md
-├── 功能清单.md              # Detailed feature & interaction list (Chinese)
+├── LICENSE                  # MIT
+├── .editorconfig            # Cross-editor style conventions
+├── Dockerfile
+├── docker-compose.yml
+├── .gitignore / .dockerignore
 └── README.md
 ```
 
@@ -220,7 +240,7 @@ A web visualization platform for vehicle fault data. The backend reads a fault f
      ```powershell
      python -m uvicorn app.main:app --host 0.0.0.0 --port 8888
      ```
-   - Or just double-click `run.bat` on Windows (it installs deps and starts the server).
+   - Or just double-click `scripts/run.bat` on Windows (it installs deps and starts the server).
 
 4. **Open**
    Visit `http://127.0.0.1:8888` in your browser.
@@ -253,10 +273,10 @@ This project supports Docker containerized deployment (target: Ubuntu 24.04 clou
 - Image build: see `Dockerfile` (multi-stage build, python:3.12-slim)
 - Compose config: see `docker-compose.yml` (root, for `docker compose up -d --build`)
 - Deploy helpers: see `deploy/` (install.sh one-shot installer, env template, empty users.db)
-- Full guide: see `DOCKER.md`
+- Full guide: see `docs/DOCKER.md`
 
 Configuration is injected via `FAULT_VIEW_*` environment variables (or mount `~/.config/.env` to `/run/secrets/fault_view.env` in the container).
 
 ### License
 
-License: TBD (not yet decided).
+MIT License, see [LICENSE](./LICENSE) for details.

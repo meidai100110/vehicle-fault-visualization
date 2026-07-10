@@ -1,5 +1,7 @@
 $ErrorActionPreference = "Stop"
-$backendDir = Join-Path $PSScriptRoot "backend"
+# 脚本位于 scripts/ 目录，回退一层到项目根再进 backend
+$RepoRoot = Split-Path $PSScriptRoot -Parent
+$backendDir = Join-Path $RepoRoot "backend"
 Set-Location $backendDir
 
 Write-Host "=== Vehicle Error Viz ===" -ForegroundColor Cyan
